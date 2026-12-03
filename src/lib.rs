@@ -50,6 +50,9 @@ pub(crate) fn is_baseline_expanded_rules(revision: &u8) -> bool {
 pub const MAX_FLOOR: u8 = 21;
 pub const EXPANDED_MAX_FLOOR: u8 = 40;
 const BREAKOUT_TURN_LIMIT: u32 = 4;
+const SIEGE_TURN_LIMIT: u32 = 5;
+const SIEGE_GATE_MAX_HP: u8 = 12;
+const SIEGE_ASSAULT_COST: i32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -272,12 +275,43 @@ pub struct Battle {
     #[serde(default)] pub thought_used: bool,
     /// Set only by real blockable damage that breaks the ambush vanguard shield.
     #[serde(default)] pub ambush_armor_broken: bool,
-    /// Fourth-floor siege objective: breach the gate before its fifth turn.
+    /// Fourth-floor siege objective: breach the gate by the end of turn five.
     #[serde(default, skip_serializing_if = "Option::is_none")] pub siege_gate_hp: Option<u8>,
     pub turn: u32,
 }
 
+/// Read-only view used by the terminal. It is not serialized or replayed.
+#[derive(Debug, PartialEq, Eq)]
+pub struct SiegeStatus {
+    pub gate_hp: u8,
+    pub defenders: usize,
+    pub damage_per_breach: u8,
+    pub breaches_needed: u8,
+    /// Includes the current turn.
+    pub turns_left: u32,
+    pub cost: i32,
+    pub can_assault: bool,
+}
+
 impl Battle {
+    fn siege_breach_damage(&self) -> u8 {
+        if self.foes.iter().all(|foe| foe.hp == 0) { 6 } else { 4 }
+    }
+
+    pub fn siege_status(&self) -> Option<SiegeStatus> {
+        let gate_hp = self.siege_gate_hp.filter(|&hp| hp > 0)?;
+        let damage_per_breach = self.siege_breach_damage();
+        Some(SiegeStatus {
+            gate_hp,
+            defenders: self.foes.iter().filter(|foe| foe.hp > 0).count(),
+            damage_per_breach,
+            breaches_needed: gate_hp.div_ceil(damage_per_breach),
+            turns_left: (SIEGE_TURN_LIMIT + 1).saturating_sub(self.turn),
+            cost: SIEGE_ASSAULT_COST,
+            can_assault: self.energy >= SIEGE_ASSAULT_COST,
+        })
+    }
+
     /// Poll events after a *current-battle* sequence number. Never mutates RNG or state.
     /// Gaps from the 80-event ring are reported, not silently hidden.
     pub fn events_after(&self, cursor: u64, limit: usize) -> combat::EventPage<'_> {
@@ -885,6 +919,39 @@ impl Game {
         ))
     }
 
+    /// Route-index-aware preview for the visible map options. The fourth-act
+    /// opener uses the real entry action on a disposable copy so the selected
+    /// lane and seeded first-turn enemy intentions are previewed exactly.
+    pub fn route_option_hint(&self, index: usize) -> Option<String> {
+        let node = *self.route.get(index.checked_sub(1)?)?;
+        let other = self.route_objective_hint(node);
+        if self.stage != Stage::Map || self.difficulty.is_none() || self.floor != 24 {
+            return other;
+        }
+        let opener = match node {
+            Node::Battle | Node::Elite => {
+                let mut preview = self.clone();
+                if preview.apply(Action::Choose { index }).is_ok()
+                    && let Some(battle) = preview.battle.as_ref()
+                {
+                    let first_turn = battle.foes.iter()
+                        .filter(|foe| foe.hp > 0)
+                        .map(|foe| format!("{}（{}）", enemy_name(&foe.id), foe.intent.label()))
+                        .collect::<Vec<_>>().join("、");
+                    format!("先备防御与药剂：第四幕首战，敌军首回合：{first_turn}")
+                } else {
+                    "先备防御与药剂：即将进入第四幕首战。".to_owned()
+                }
+            }
+            Node::Story => "第四幕奇遇：避开本层遭遇战，低体力时可选；后续仍可能交战。".to_owned(),
+            _ => return other,
+        };
+        Some(match other {
+            Some(hint) => format!("{opener}\n{hint}"),
+            None => opener,
+        })
+    }
+
     /// Visible objective for the first new-tier encounter. Derived entirely
     /// from committed campaign/battle state, so saves and replay need no new schema.
     /// Read-only convoy warning before committing to a route.
@@ -1336,11 +1403,15 @@ impl Game {
             };
             return Some(format!("阴平史诗关底：回合末出牌至少3/4张或护甲达{first_threshold}/{second_threshold}可截击（本回合街亭免费护甲排除{free}点）；第二阶段护甲达{second_threshold}且未凑够4牌可截击并压制援军；未满足截击条件但护甲至少10，仍可牵制已有援军、削弱其当回合协同护阵并阻止追加掠金，但邓艾基础掠金仍生效；未牵制的存活援军会额外掠金至多5；存活援军在偶数回合会预告协同护阵，玩家可优先击杀；击败真实援军可截断山道并重创邓艾。{jieting}。"));
         }
-        if self.stage == Stage::Combat && let Some(hp) = self.battle.as_ref().and_then(|b| b.siege_gate_hp) {
-            let turn = self.battle.as_ref().expect("battle").turn;
-            let defenders = self.battle.as_ref().expect("battle").foes.iter().filter(|foe| foe.hp > 0).count();
-            let breach = if defenders == 0 { 6 } else { 4 };
-            return Some(format!("攻城：城门耐久{hp}/12；存活守军{defenders}名；每次 assault 消耗2军令、当前破门{breach}点（清除守军后提升至6点）；第5回合结束前须破门；当前第{turn}回合。"));
+        if self.stage == Stage::Combat
+            && let Some(siege) = self.battle.as_ref().and_then(Battle::siege_status)
+        {
+            let SiegeStatus { gate_hp, defenders, damage_per_breach, breaches_needed,
+                turns_left, cost, can_assault } = siege;
+            let state = if can_assault { "" } else { "；当前军令不足" };
+            return Some(format!(
+                "攻城：剩{turns_left}回合（含本回合），还需破门{breaches_needed}次。城门耐久{gate_hp}/{SIEGE_GATE_MAX_HP}；存活守军{defenders}名；每次 assault 消耗{cost}军令、当前破门{damage_per_breach}点（清除守军后提升至6点）{state}；第{SIEGE_TURN_LIMIT}回合结束前须破门。"
+            ));
         }
         if self.stage == Stage::Combat
             && let Some(b) = self.battle.as_ref()
@@ -1836,7 +1907,7 @@ impl Game {
             discard_tokens: 0,
             powers: vec![], events: vec![], event_seq: 0, reactions: event_stack::Stack::default(), thought_used: false,
             ambush_armor_broken: false,
-            siege_gate_hp: (self.difficulty.is_some() && self.floor == 4 && node == Node::Battle).then_some(12),
+            siege_gate_hp: (self.difficulty.is_some() && self.floor == 4 && node == Node::Battle).then_some(SIEGE_GATE_MAX_HP),
             turn: 1,
         });
         if self.difficulty.is_some() && (25..=32).contains(&self.floor)
@@ -3207,18 +3278,18 @@ impl Game {
         if self.stage != Stage::Combat { return Err("仅攻城战斗中可破门".into()); }
         let b = self.battle.as_mut().ok_or("当前没有战斗")?;
         let hp = b.siege_gate_hp.ok_or("当前并非攻城关卡")?;
-        if b.energy < 2 { return Err("破门需要2点军令".into()); }
-        b.energy -= 2;
+        if b.energy < SIEGE_ASSAULT_COST { return Err(format!("破门需要{SIEGE_ASSAULT_COST}点军令")); }
+        b.energy -= SIEGE_ASSAULT_COST;
         // Players can rush the gate under fire or first eliminate the
         // defenders to double down on the breach. This creates a real
         // target-order choice without creating a second combat objective.
-        let breach = if b.foes.iter().all(|foe| foe.hp == 0) { 6 } else { 4 };
+        let breach = b.siege_breach_damage();
         let remaining = hp.saturating_sub(breach);
         b.siege_gate_hp = Some(remaining);
         let actual = hp - remaining;
         self.combat_event(EventKind::DamageDealt, "siege_gate", i32::from(actual), Some("gate".into()));
         if remaining == 0 { Ok(format!("城门已破！{}", self.win_battle())) }
-        else { Ok(format!("攻城破门{actual}点{}，城门剩余{remaining}/12耐久。",
+        else { Ok(format!("攻城破门{actual}点{}，城门剩余{remaining}/{SIEGE_GATE_MAX_HP}耐久。",
             if breach == 6 { "（守军溃散，攻城加速）" } else { "" })) }
     }
     fn defeated(&self) -> bool {
@@ -4993,7 +5064,7 @@ impl Game {
         }
         // A siege is won by breaching the gate, not merely clearing defenders.
         // The fifth turn deadline is visible before the player commits to the route.
-        if self.battle.as_ref().is_some_and(|b| b.siege_gate_hp.is_some() && b.turn >= 5) {
+        if self.battle.as_ref().is_some_and(|b| b.siege_gate_hp.is_some() && b.turn >= SIEGE_TURN_LIMIT) {
             self.record_metric(|c| c.battles_lost = c.battles_lost.saturating_add(1));
             self.capture_turn_metrics(true);
             self.combat_event(EventKind::BattleEnded, "defeat", 0, None);
@@ -9622,6 +9693,42 @@ mod expanded_boss_preview_boundaries {
             let objective = game.tactical_objective().unwrap();
             assert!(objective.contains(if variant == 0 { "护甲8/10" } else { "护甲达10/12" }));
             assert_eq!(game.to_json().unwrap(), raw);
+        }
+    }
+
+    #[test]
+    fn fourth_act_opener_previews_exact_lane_and_leaves_live_campaign_untouched() {
+        for seed in [231648, 614077] {
+            let mut game = Game::new_with_campaign_difficulty(
+                Hero::GuanYu, seed, Difficulty::Warlords, "act4-preview".into(),
+            );
+            assert!(game.route_option_hint(1).unwrap().contains("突围"));
+            game.floor = 24;
+            game.refresh_route();
+            let before = game.to_json().unwrap();
+            assert!(game.route_option_hint(0).is_none());
+            for (i, node) in game.route.iter().copied().enumerate() {
+                let index = i + 1;
+                let hint = game.route_option_hint(index).unwrap();
+                assert_eq!(game.to_json().unwrap(), before);
+                let mut entered = game.clone();
+                entered.apply(Action::Choose { index }).unwrap();
+                match node {
+                    Node::Story => {
+                        assert!(hint.contains("低体力时可选"), "{hint}");
+                        assert_eq!(entered.stage, Stage::Story);
+                    }
+                    Node::Battle => {
+                        assert!(hint.starts_with("先备防御与药剂：第四幕首战"), "{hint}");
+                        let expected = entered.battle.as_ref().unwrap().foes.iter()
+                            .map(|foe| format!("{}（{}）", enemy_name(&foe.id), foe.intent.label()))
+                            .collect::<Vec<_>>().join("、");
+                        assert!(hint.ends_with(&expected), "{hint}");
+                        assert_eq!(entered.stage, Stage::Combat);
+                    }
+                    _ => panic!("unexpected fourth-act opener node: {node:?}"),
+                }
+            }
         }
     }
 

@@ -198,7 +198,12 @@ pub(super) fn render_mode(app: &App, columns: usize, rows: usize, target: usize,
                 (&format!("武勇 {}  虚弱 {}  易伤 {}", b.strength, b.weak, b.vulnerable),
                     if b.weak > 0 || b.vulnerable > 0 { Tone::Warning } else { Tone::Muted }),
             ]);
-            if let Some(objective) = g.tactical_objective() {
+            if !details && (rows < 28 || columns < 48)
+                && let Some(siege) = b.siege_status()
+            {
+                line(&mut out, app, &format!("攻城：余{}回合 / 需破门{}次",
+                    siege.turns_left, siege.breaches_needed), columns, Tone::Warning);
+            } else if let Some(objective) = g.tactical_objective() {
                 let budget = if details { 6 } else if rows >= 28 { 3 } else { 1 };
                 wrap_prefixed_lines(&mut out, app, "关卡目标：", &objective, columns, Tone::Warning, budget);
             }
@@ -285,8 +290,7 @@ pub(super) fn render_mode(app: &App, columns: usize, rows: usize, target: usize,
             if g.stage == Stage::Map
                 && let Some(index) = options.get(cursor).and_then(|(_, command)|
                     command.strip_prefix("choose ")).and_then(|n| n.parse::<usize>().ok())
-                && let Some(node) = index.checked_sub(1).and_then(|i| g.route.get(i))
-                && let Some(hint) = g.route_objective_hint(*node)
+                && let Some(hint) = g.route_option_hint(index)
             {
                 let budget = if details { 5 } else if rows >= 24 { 3 } else { 1 };
                 wrap_prefixed_lines(&mut out, app, "所选路线风险：", &hint, columns, Tone::Warning, budget);
@@ -514,6 +518,23 @@ mod expanded_objective_hud_regression {
     use super::*;
     use crate::{Profile, Theme, tui};
     use three_kingdoms_spire_reborn::{Action, Difficulty, Game, content::Hero};
+
+    #[test]
+    fn fourth_act_opener_is_visible_before_confirming_the_tactical_menu() {
+        let mut game = Game::new_with_campaign_difficulty(
+            Hero::GuanYu, 231648, Difficulty::Warlords, "hud-act4-preview".into(),
+        );
+        game.floor = 24;
+        let app = App { game: Some(game), profile: Profile::new(), theme: Theme::Dark,
+            dir: std::path::PathBuf::new(), use_ansi: false, message: String::new() };
+        let before = app.game.as_ref().unwrap().to_json().unwrap();
+        let menu = tui::choices(&app, 1);
+        let full = render(&app, 100, 30, 1, &menu, 0);
+        assert!(full.contains("先备防御与药剂：第四幕首战") && full.contains("敌军首回合"), "{full}");
+        let narrow = render(&app, 28, 16, 1, &menu, 0);
+        assert!(narrow.contains("先备防御"), "{narrow}");
+        assert_eq!(app.game.as_ref().unwrap().to_json().unwrap(), before);
+    }
 
     #[test]
     fn map_and_combat_hud_show_authoritative_objective_without_mutation() {

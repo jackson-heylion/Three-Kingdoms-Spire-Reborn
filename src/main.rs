@@ -307,7 +307,7 @@ impl App {
                                 Some(map.score_route(next_row,lane,g.hp,g.max_hp,g.gold))));
                         println!("   {}. {}（道{} / {} / 三层路线评分{}）",
                             i+1,node.name(),lane+1,terrain,risk.map_or("-".into(),|score|score.to_string()));
-                        if let Some(hint) = g.route_objective_hint(*node) {
+                        if let Some(hint) = g.route_option_hint(i + 1) {
                             println!("      【战术预告】{hint}");
                         }
                     }
@@ -365,6 +365,10 @@ impl App {
                         b.draw.len(), b.discard.len(), b.exhausted.len());
                     for (i, card) in b.hand.iter().enumerate() {
                         println!("   {}. {}", i + 1, card_label(card));
+                    }
+                    if let Some(siege) = b.siege_status() {
+                        println!(" 输入 assault 攻城破门（{}军令{}）",
+                            siege.cost, if siege.can_assault { "" } else { "，当前不足" });
                     }
                     println!(" 输入 play <手牌编号> [敌方编号] [副选牌编号] / selections <手牌编号> 查看合法副牌 / piles / end / use");
                 }
