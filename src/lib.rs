@@ -30,6 +30,7 @@ pub use difficulty::Difficulty;
 pub mod content;
 pub mod items;
 pub mod lore;
+mod lore_choice_preview;
 pub mod map;
 pub mod progression;
 pub mod persistence;
@@ -2043,51 +2044,15 @@ impl Game {
             if self.relics.iter().any(|r| r == "军旗") { b.block += 4; }
             if self.relics.iter().any(|r| r == "虎符") { b.strength += 1; }
             if self.relics.iter().any(|r| r == "兵书") { b.scheme += 1; }
-            // Relationship rewards live in the same battle snapshot, no separate UI logic.
-            if self.hero == Hero::GuanYu && self.lore_flags.iter().any(|f| f == "taoyuan_oath") {
-                b.block += 6;
-            }
-            if self.hero == Hero::GuanYu && self.lore_flags.iter().any(|f| f == "huarong_mercy") {
-                b.strength += 1;
-            }
-            // Chapter V's voluntary accounting for the coalition's supplies
-            // pays off only if the chapter LXXV Jingzhou vigilance vow was
-            // also kept. It never gates the original main story.
-            if self.hero == Hero::GuanYu
-                && self.lore_flags.iter().any(|f| f == "wenjiu_oath")
-                && self.lore_flags.iter().any(|f| f == "jingzhou_warning") {
-                b.block += 3;
-            }
-            if self.hero == Hero::ZhugeLiang && self.lore_flags.iter().any(|f| f == "longzhong_plan") {
-                b.scheme += 2;
-            }
-            if self.hero == Hero::ZhugeLiang && self.lore_flags.iter().any(|f| f == "star_lantern") {
-                b.energy += 1;
-            }
-            if self.hero == Hero::SunShangxiang && self.lore_flags.iter().any(|f| f == "jiangdong_covenant") {
-                b.combo += 2;
-            }
-            if self.hero == Hero::SunShangxiang && self.lore_flags.iter().any(|f| f == "river_divide") {
-                b.thorns += 3;
-            }
-            if self.hero == Hero::CaoCao && self.lore_flags.iter().any(|f| f == "xu_capital") {
-                b.command += 2;
-            }
-            if self.hero == Hero::CaoCao && self.lore_flags.iter().any(|f| f == "guandu_grain") {
-                b.block += 7;
-                // Chapter 4's acknowledgement of Chen Gong's warning pays off
-                // only after the chapter 14 court arc and chapter 30 Guandu arc.
-                // This is an alternate player choice, not the novel's history.
-                if self.lore_flags.iter().any(|f| f == "sevenstar_vow") {
-                    b.command += 1;
-                }
-            }
-            if self.hero == Hero::LuBu && self.lore_flags.iter().any(|f| f == "red_hare") {
-                b.fury += 3;
-            }
-            if self.hero == Hero::LuBu && self.lore_flags.iter().any(|f| f == "phoenix_pavilion") {
-                b.strength += 1;
-            }
+            let opening = lore_choice_preview::OpeningBonus::for_flags(self.hero, &self.lore_flags);
+            b.block += opening.block;
+            b.strength += opening.strength;
+            b.scheme += opening.scheme;
+            b.energy += opening.energy;
+            b.combo += opening.combo;
+            b.thorns += opening.thorns;
+            b.command += opening.command;
+            b.fury += opening.fury;
         }
         // Lu Bu's Xiapi breakthrough council: applies an immediate battle
         // transition and a later Act Boss follow-up, omitting old epoch 0 saves.
@@ -5554,8 +5519,10 @@ impl Game {
                 Some(label) => format!("\n  5. {label}（保留第4项历史责任选择）"),
                 None => String::new(),
             };
-            return format!("【演义残卷·第{}回】{}——{}：{}\n  1. {}（结缘并记下因果）\n  2. {}（获得金银，错过羁绊）\n  3. 不介入{}{}",
-                b.chapter,b.title,b.character,b.premise,b.vow,b.bargain,alternative,fifth);
+            if let Some([vow, bargain, pass]) = self.lore_choice_labels() {
+                return format!("【演义残卷·第{}回】{}——{}：{}\n  1. {vow}\n  2. {bargain}\n  3. {pass}{alternative}{fifth}",
+                    b.chapter,b.title,b.character,b.premise);
+            }
         }
         let mut hint = self.story_options().to_string();
         if self.can_open_wuchao_council() {
@@ -5609,13 +5576,13 @@ impl Game {
             }
             2 => {
                 // Alternate choice pays immediately but never completes a future foreshadowing key.
-                let loot = 30 + b.reward_gold;
-                self.hp = (self.hp - 6).max(0);
+                let loot = lore_choice_preview::bargain_gold(b);
+                self.hp = lore_choice_preview::after_bargain_hp(self.hp);
                 if self.has_expanded_history_rules() && self.hp == 0 {
                     format!("{}：逐利耗尽体力，未能取走军资，征途结束。", b.title)
                 } else {
                     self.gold += loot;
-                    format!("{}：取走{}金，失去6体力；相关后续因果不会因此解锁。",b.title,loot)
+                    format!("{}：取走{}金，失去{}体力；相关后续因果不会因此解锁。",b.title,loot,lore_choice_preview::BARGAIN_HP)
                 }
             }
             _ => format!("{}：不介入，因果暂且埋入尘埃。",b.title),

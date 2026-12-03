@@ -156,6 +156,7 @@ pub(super) fn render_mode(app: &App, columns: usize, rows: usize, target: usize,
     ]);
 
     let mut combat = false;
+    let mut literary_story = false;
     if let Some(g) = &app.game {
         let act = (g.floor.saturating_sub(1) / g.campaign_rows() + 1)
             .min(g.campaign_max_floor() / g.campaign_rows());
@@ -279,7 +280,8 @@ pub(super) fn render_mode(app: &App, columns: usize, rows: usize, target: usize,
                         wrap_prefixed_lines(&mut out, app, "", header, columns, Tone::Warning, 2);
                     }
                 } else if let Some(beat) = g.lore_current.as_deref().and_then(three_kingdoms_spire_reborn::lore::beat) {
-                    let budget = if details { 8 } else if rows >= 24 { 4 } else { 2 };
+                    literary_story = true;
+                    let budget = if rows < 24 { 2 } else if details && rows >= 30 { 8 } else { 4 };
                     wrap_prefixed_lines(&mut out, app,
                         &format!("第{:03}回·{}（{}）：", beat.chapter, beat.title, beat.character),
                         beat.premise, columns, Tone::Normal, budget);
@@ -304,8 +306,28 @@ pub(super) fn render_mode(app: &App, columns: usize, rows: usize, target: usize,
     let show_desc = !details && description.is_some() && rows >= 23;
     let show_log = rows >= 28 && app.game.as_ref().is_some();
     let show_feedback = !app.message.is_empty();
-    let reserved = 1 + usize::from(show_desc) + usize::from(show_log)
+    let mut reserved = 1 + usize::from(show_desc) + usize::from(show_log)
         + usize::from(show_feedback);
+    let mut story_detail = Vec::new();
+    if literary_story
+        && let Some((label, command)) = selected
+        && matches!(command.as_str(), "choose 1" | "choose 2" | "choose 3")
+    {
+        let (consequence, rationale) = label.split_once(" · ").unwrap_or((label, ""));
+        // Reserve space for the focused consequences before deciding how many
+        // menu rows fit. Narrative is secondary on the smallest terminals.
+        let max_lines = rows.saturating_sub(out.len() + reserved + 2).min(6);
+        if max_lines > 0 {
+            wrap_prefixed_lines(&mut story_detail, app, "后果 · ", consequence,
+                columns, if consequence.contains("征途结束") || consequence.contains("无法取利") { Tone::Danger } else { Tone::Accent }, max_lines);
+            let remainder = max_lines.saturating_sub(story_detail.len());
+            if details && remainder > 0 && !rationale.is_empty() {
+                wrap_prefixed_lines(&mut story_detail, app, "原委 · ", rationale,
+                    columns, Tone::Muted, remainder);
+            }
+        }
+    }
+    reserved += story_detail.len();
     // Keep at least one decision on-screen, including at 28×16.
     let space = rows.saturating_sub(out.len() + reserved + 1);
     let (start, end) = window(options.len(), cursor, space);
@@ -343,6 +365,7 @@ pub(super) fn render_mode(app: &App, columns: usize, rows: usize, target: usize,
             }
         }
     }
+    out.extend(story_detail);
     if show_desc {
         line(&mut out, app, &format!("选中说明 · {}", description.unwrap_or_default()),
             columns, Tone::Muted);
@@ -581,6 +604,37 @@ mod report_view_tests {
             assert!(screen.lines().count() <= 16);
             assert!(screen.lines().all(|line| width(line) <= 28));
             assert!(!screen.ends_with('\n'), "report must not scroll bottom row off");
+        }
+    }
+
+    #[test]
+    fn literary_choice_consequences_fit_narrow_and_wide_terminals() {
+        use three_kingdoms_spire_reborn::{Difficulty, Game, content::Hero};
+        let mut game = Game::new_with_campaign_difficulty(
+            Hero::CaoCao, 425360, Difficulty::Warlords, "hud-story-consequence".into(),
+        );
+        game.stage = Stage::Story;
+        game.floor = 10;
+        game.hp -= 4;
+        game.lore_current = Some("xudu".into());
+        let app = App { game: Some(game), profile: Profile::new(), theme: Theme::Dark,
+            dir: std::path::PathBuf::new(), use_ansi: false, message: String::new() };
+        let menu = crate::tui::choices(&app, 1);
+        assert_eq!(menu[0].1, "choose 1");
+        assert_eq!(menu[1].1, "choose 2");
+        assert_eq!(menu[2].1, "choose 3");
+        for (cols, rows) in [(28, 16), (40, 24), (90, 32)] {
+            for details in [false, true] {
+                let keep = render_mode(&app, cols, rows, 1, &menu, 0, details);
+                let bargain = render_mode(&app, cols, rows, 1, &menu, 1, details);
+                let joined = keep.lines().collect::<String>();
+                assert!(joined.contains("开战统御+2") && joined.contains("《乌巢粮火》"), "{keep}");
+                assert!(bargain.lines().collect::<String>().contains("+45金/−6体力"), "{bargain}");
+                assert!(keep.contains("后果") && bargain.contains("后果"));
+                for screen in [keep, bargain] {
+                    assert!(screen.lines().count() <= rows && screen.lines().all(|line| width(line) <= cols), "{screen}");
+                }
+            }
         }
     }
 
