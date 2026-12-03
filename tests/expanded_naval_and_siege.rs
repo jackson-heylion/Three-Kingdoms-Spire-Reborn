@@ -109,7 +109,8 @@ fn defeating_siege_defenders_before_assault_improves_real_breach() {
     let mut game = isolated_battle(4);
     assert!(game.route_objective_hint(Node::Battle).unwrap().contains("守军"));
     game.apply(Action::Choose { index: 1 }).expect("enter real siege");
-    assert_eq!(game.battle.as_ref().unwrap().siege_gate_hp, Some(12));
+    let siege = game.battle.as_ref().unwrap().siege_status().unwrap();
+    assert_eq!((siege.gate_hp, siege.breaches_needed, siege.turns_left), (12, 3, 5));
     // Only the final defender is retained as a 1-HP controlled tactical
     // checkpoint. Clearing it still requires a paid real attack card.
     {
@@ -137,7 +138,12 @@ fn defeating_siege_defenders_before_assault_improves_real_breach() {
     assert_eq!(breach, loaded.apply(Action::AssaultGate).unwrap());
     assert_eq!(game.to_json().unwrap(), loaded.to_json().unwrap());
     assert!(breach.join("；").contains("攻城破门6点"));
-    assert_eq!(game.battle.as_ref().unwrap().siege_gate_hp, Some(6));
+    let siege = game.battle.as_ref().unwrap().siege_status().unwrap();
+    assert_eq!((siege.gate_hp, siege.breaches_needed, siege.turns_left), (6, 1, 5));
+    game.apply(Action::EndTurn).unwrap();
+    let siege = game.battle.as_ref().unwrap().siege_status().unwrap();
+    assert_eq!((siege.gate_hp, siege.breaches_needed, siege.turns_left), (6, 1, 4));
+    assert!(siege.can_assault);
 }
 
 #[test]

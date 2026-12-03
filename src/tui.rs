@@ -84,8 +84,14 @@ pub(super) fn choices(app:&App,target:usize)->Vec<(String,String)> {
                         (label,format!("play {} {target}",index+1))
                     }).collect::<Vec<_>>());
             if let Some(battle) = game.battle.as_ref() {
-                if battle.siege_gate_hp.is_some_and(|hp| hp > 0) && battle.energy >= 2 {
-                    options.push(("攻城破门（2军令）".into(), "assault".into()));
+                if let Some(siege) = battle.siege_status() {
+                    let cost = siege.cost;
+                    let option = if siege.can_assault {
+                        (format!("攻城破门（{cost}军令）"), "assault".into())
+                    } else {
+                        (format!("× 攻城破门（需{cost}军令）"), "@siege-unavailable".into())
+                    };
+                    options.push(option);
                 }
                 if battle.discard_tokens > 0 {
                     options.extend(battle.hand.iter().enumerate().map(|(index, card)|
@@ -441,6 +447,14 @@ pub(super) fn run(app:&mut App)->Result<(),String> {
             _=>None,
         };
         if let Some(command)=decision {
+            if command == "@siege-unavailable" {
+                if let Some(siege) = app.game.as_ref().and_then(|game| game.battle.as_ref())
+                    .and_then(|battle| battle.siege_status())
+                {
+                    app.message = format!("军令不足：破门需{}点军令。", siege.cost);
+                }
+                continue;
+            }
             if command == "@cancel" {
                 selecting_card = None;
                 selecting_campaign = None;
@@ -630,7 +644,17 @@ mod expanded_keyboard_regressions {
         restored.apply(Action::AssaultGate).unwrap();
         assert!(game.battle.as_ref().unwrap().siege_gate_hp.unwrap() < before);
         assert_eq!(game.to_json().unwrap(), restored.to_json().unwrap());
-        assert!(!choices(&app(Some(game)), 1).iter().any(|(_, command)| command == "assault"));
+        let menu_after = choices(&app(Some(game.clone())), 1);
+        assert!(!menu_after.iter().any(|(_, command)| command == "assault"));
+        let breached_menu_index = menu.iter().position(|(_, command)| command == "assault");
+        let disabled = menu_after.iter().position(|(label, command)|
+            label.starts_with("× 攻城破门") && command == "@siege-unavailable");
+        assert_eq!(disabled, breached_menu_index);
+        let before_disabled = game.to_json().unwrap();
+        assert!(game.apply(Action::AssaultGate).is_err());
+        assert_eq!(game.to_json().unwrap(), before_disabled);
+        game.apply(Action::EndTurn).unwrap();
+        assert!(choices(&app(Some(game)), 1).iter().any(|(_, command)| command == "assault"));
     }
 
     #[test]
