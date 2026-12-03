@@ -177,14 +177,10 @@ pub(super) fn choices(app:&App,target:usize)->Vec<(String,String)> {
                     ("筑堰护民 · 耗6体力 / 下战与关底护甲+12/+14及反击".into(), "choose 2".into()),
                     ("按兵守渡 · 保留资源 / 下战与关底敌前锋获甲增攻".into(), "choose 3".into()),
                 ]
-            } else if let Some(beat) = game.lore_current.as_deref()
-                .and_then(three_kingdoms_spire_reborn::lore::beat)
-            {
-                vec![
-                    (format!("结缘：{}", beat.vow), "choose 1".into()),
-                    (format!("取利：{}", beat.bargain), "choose 2".into()),
-                    ("不介入（保留原状）".into(), "choose 3".into()),
-                ]
+            } else if let Some(labels) = game.lore_choice_labels() {
+                labels.into_iter().enumerate()
+                    .map(|(i, label)| (label, format!("choose {}", i + 1)))
+                    .collect()
             } else {
                 game.story_choice_labels().into_iter().enumerate()
                     .map(|(i, label)| (label.to_owned(), format!("choose {}", i + 1)))
