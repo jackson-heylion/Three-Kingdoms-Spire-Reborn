@@ -45,13 +45,14 @@
 - Rust 核心/CLI 单测、两条严格 Gherkin BDD、双平台真实 CLI 故障注入验证“拒绝退出→保持原档→修复→退出→坏档恢复”。[PR #19 双平台 CI #39186286153](https://github.com/jackson-heylion/Three-Kingdoms-Spire-Reborn/actions/runs/39186286153) 的 macOS 14、Ubuntu 与跨平台确定性检查均为 success；纯文档状态更新后仍以最终 HEAD CI 为准。
 - 此修复不涵盖不可恢复的存储硬件故障、跨文件事务、强制关闭进程、真人 TUI、完整事件源、职业平衡、120回审校及国际化；P1仍未完成，不发布1.0。
 
-## P2 原生图形与 HTML 三界面（未开始）
+## P2 原生图形与 HTML 三界面（2026-12-14：网页版已实现）
 
 - [ ] Rust 核心 → SwiftUI/UniFFI macOS 原生 GUI
-- [ ] Rust 核心 → WASM/HTML 断点自适应 Web 前端
+- [x] Rust 核心 → WASM/HTML 断点自适应 [Web 前端](WEB.md)，包含静态站和单文件，支持触摸、键盘与 JSON 换端
 - [ ] 127.0.0.1 本机 Session Coordinator、修订号 CAS + 安全 Origin 鉴权
 - [ ] CLI ⇆ Native GUI ⇆ HTML 任意战斗步骤接力；断连与并发解决
-- [ ] 游戏内图形素材、过场、美术与主题资源
+- [x] 网页端 40 幅原创人物、112 张独立牌面、五幕动态背景、合成音乐和战斗反馈
+- [ ] 进一步的剧情过场和原生端素材适配
 - [ ] 独立的多人合作设计、服务端同步、共享减益与专属合作牌、1–4人平衡
 
 ## 本轮新增的行为边界
