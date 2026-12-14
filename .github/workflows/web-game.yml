@@ -1,0 +1,47 @@
+name: Web campaign
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.1"
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the shared-core browser adapter
+        run: |
+          cargo fmt --manifest-path web/engine/Cargo.toml -- --check
+          cargo clippy --locked --manifest-path web/engine/Cargo.toml \
+            --release --target wasm32-unknown-unknown -- -D warnings
+      - name: Build the static site and self-contained HTML
+        run: |
+          python3 scripts/build_web.py
+          node web/tests/replay.mjs
+      - name: Play the exported game in Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tks-browser" --no-save --ignore-scripts playwright@1.62.1
+          node "$RUNNER_TEMP/tks-browser/node_modules/playwright/cli.js" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/tks-browser/node_modules" node web/tests/browser.cjs
+      - name: Publish the tested files as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tks-web
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
