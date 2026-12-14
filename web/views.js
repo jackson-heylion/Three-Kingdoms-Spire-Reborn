@@ -105,7 +105,7 @@
       const g=s.g;
       return `<header class="hud">
         <div class="commander">${btn('commander',face(g.hero)+'<strong>'+g.name+'</strong>','sub',{tip:g.name+' · 武将详情'})}
-          <span class="life">${ic('heart')} ${g.hp}<small>/${g.max_hp}</small>${bar(g.hp,g.max_hp)}</span>
+          <span class="life">${ic('heart')} <span class="current-hp">${g.hp}</span><small>/${g.max_hp}</small>${bar(g.hp,g.max_hp)}</span>
           <span class="coins">${ic('gold')} ${g.gold}</span>
         </div>
         <div class="waypoint"><b>第${chapter(g.act)}幕 · ${e(g.act_name)}</b><small>${g.floor} / ${g.max_floor} 层</small></div>
@@ -250,7 +250,7 @@
       const aura=[...tags(b),...b.powers.map(p=>p.name+' '+(p.stacks||p.amount||''))].join(' · ');
       const choice=slot?brew:active?cardName(active)+' · '+fact.description+(traits(active)?' · '+traits(active):''):'';
       const nested=active?.secondary?.find(c=>c.index===secondary);
-      const y=endHint(s);
+      const y=endHint(s),recent=s.recent[0];
       const readout=slot||active?consequence(g,preview):y;
       const threat=slot||active?preview?.stage==='lost'||preview?.error:s.ending?.stage==='lost';
       return `<section class="battle">
@@ -277,7 +277,7 @@
           </div>
         </div>
         <div class="forecast">
-          ${btn('events',`<span>${e(aura||'战斗记录')}</span>`,'sub',{icon:'book',tip:'军略与战斗记录：'+aura})}
+          ${btn('events',`<span>${e(recent?'战报 · '+(aura||'第 '+recent.turn+' 回合'):aura||'战斗记录')}</span>`,'sub',{icon:'book',tip:'军略与战斗记录：'+(recent?.summary||aura)})}
           ${foe?btn('intent',`<span>${e(foe.name)} · ${e(foe.forecast)}${tags(foe).length?' · '+e(tags(foe).join(' ')):''}${foe.transition?' · 转阶段':''}</span>${ic('eye')}`,'sub',{tip:'敌军详情'}):''}
         </div>
         <div class="combat-tools">
@@ -292,7 +292,7 @@
         </div>
         <div class="command ${threat?'danger':''}">
           <div class="readout" aria-live="polite">
-            ${choice?`<b>${e(choice)}${nested?' → '+e(nested.name):''}</b>`:'<b>点选手牌和敌军，或拖牌至目标</b>'}
+            ${choice?`<b>${e(choice)}${nested?' → '+e(nested.name):''}</b>`:recent?`<b data-testid="combat-summary">${e(compact(recent.summary,36))}</b>`:'<b>点选手牌和敌军，或拖牌至目标</b>'}
             <span>${e(readout)}</span>
           </div>
           ${active&&b.discard_tokens>0?btn('discard','弃换 '+b.discard_tokens,'secondary'):''}
@@ -300,10 +300,11 @@
         </div>
       </section>`;
     }
-    function ending(g){
+    function ending(g,recent){
       return `<article class="settlement panel ${g.stage}">
         ${heading(rank(g)+' · 第 '+g.floor+' 层',g.stage==='won'?'山河一统':'折戟沙场',g.name+' · '+g.act_name)}
         <p class="result">${e(g.defeat||g.log.at(-1))}</p>
+        ${recent?`<p class="aftermath" data-testid="combat-summary">末次交锋：${e(recent.summary)}</p>`:''}
         <div class="renown"><span>战功</span><b>${g.score}</b></div>
         <div class="pairs">${pair('胜场',g.victories)}${pair('出牌',g.stats.cards_played)}${pair('体力',g.hp+'/'+g.max_hp)}${pair('金',g.gold)}${pair('牌组',g.deck.length)}${pair('因缘',g.bonds.length)}</div>
         ${g.endings.map(x=>`<p>${e(x.name+' · '+x.hint)}</p>`).join('')}
@@ -319,7 +320,7 @@
         case 'map':content=march(g);break;
         case 'story':content=story(g);break;
         case 'combat':content=battle(s);break;
-        case 'won':case 'lost':content=ending(g);break;
+        case 'won':case 'lost':content=ending(g,s.recent[0]);break;
         default:content=supply(g);
       }
       return hud(s)+content;

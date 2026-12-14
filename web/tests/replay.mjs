@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import '../bridge.js';
 import '../store.js';
+import '../combat-sequence.js';
 
 const wasm=readFileSync(process.argv[2]||'dist/web/tks_web.wasm');
 const vm=await SanGuoCore.instantiate(wasm);
@@ -78,18 +79,39 @@ for(const [i,action] of actions.entries()){
   if(g.stage==='combat'){
     preview=run('preview',{revision:g.revision,action});
     assert.equal(run('view').game.revision,String(i));
+    assert.equal(preview.combat,undefined);
   }
   step(action);
   assert.equal(current.game.revision,String(i+1));
   if(preview){
     assert.equal(current.game.stage,preview.stage);
     assert.equal(current.game.hp,preview.hp);
+    const report=SanGuoSequence.compose(g,current,action,catalog);
+    assert.ok(report.beats.length>0);
+    assert.equal(SanGuoSequence.compose(current.game,current,action,catalog),null);
+    const {events,impacts,moves}=current.combat;
+    assert.deepEqual(report.beats.filter(b=>b.vitals).map(b=>b.vitals),impacts);
+    for(const b of report.beats.filter(b=>b.vitals)){
+      const event=events[b.vitals.at];
+      assert.equal(Math.abs(b.hp),event.amount);
+      assert.equal(Math.abs(b.block||0),b.vitals.blocked);
+      assert.equal(b.protected,b.vitals.protected);
+      if(event.kind==='damage_received')assert.equal(b.from,'enemy-'+(Number(event.source.slice(4))+1));
+      else assert.equal(b.to,'enemy-'+(Number(event.target.slice(4))+1));
+    }
+    for(const m of moves)assert.ok(report.beats.some(b=>b.from==='enemy-'+(m.index+1)&&b.before===m.before));
+    if(i+1===61)assert.match(report.summary,/张角 雷咒.*护甲挡 6.*未伤体力/);
+    if(i+1===97)assert.deepEqual(report.beats.map(b=>[b.from,b.block,b.hp]),[['enemy-1',-11,0],['enemy-2',-4,-7]]);
+    if(i+1===101)assert.deepEqual(report.beats.map(b=>b.title),['进攻','反刺','防御']);
+    if(i+1===156)assert.deepEqual(report.beats.map(b=>b.title),['诡计','进攻']);
+    if(i+1===227)assert.deepEqual(report.beats.map(b=>b.title),['焚营','转入二阶段','防御']);
   }
   if(i===49||i===179){
     const full=status();
     current=run('restore',{snapshot:anchor,chronicle:current.chronicle,
       actions:actions.slice(0,i+1),expected:String(i+1)});
     assert.equal(status(),full);
+    assert.equal(current.combat,undefined);
   }
 }
 assert.equal(current.game.stage,'won');

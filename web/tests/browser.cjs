@@ -31,10 +31,10 @@ const host = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 
-async function player(browser, url, width, height) {
+async function player(browser, url, width, height, reducedMotion='reduce') {
   const touch = width < 1000;
   const ctx = await browser.newContext({
-    viewport:{width, height}, hasTouch:touch, locale:'zh-CN', reducedMotion:'reduce',
+    viewport:{width, height}, hasTouch:touch, locale:'zh-CN', reducedMotion,
     ...(engine === 'firefox' ? {} : {isMobile:touch})
   });
   const p = await ctx.newPage();
@@ -81,6 +81,67 @@ async function player(browser, url, width, height) {
   await p.goto(url);
   await at({phase:'start'});
   return {ctx, p, hit, at, state, begin, confirm};
+}
+
+// The game is never patched: observe the user-facing callouts and visible
+// counters during a two-hit enemy turn, including the instant before impact.
+async function exchanges(browser, url) {
+  const {ctx, p, at, hit} = await player(browser, url, 390, 844, 'no-preference');
+  p.on('console', m => { if (m.text().includes('演出已跳过')) errors.push(m.text()); });
+  await hit('new'); await hit('hero-guanyu'); await hit('mode-custom');
+  await p.getByTestId('seed').fill('1');
+  await hit('start'); await hit('choice-1');
+  await at({phase:'combat', revision:1, hp:80, turn:1});
+  const fx=p.getByTestId('combat-fx');
+  const skip=p.getByTestId('skip-combat');
+  const actor=p.getByTestId('commander-info');
+  const hp=p.locator('.life .current-hp');
+  const end=async()=>{
+    await hit('end');
+    await p.locator('#drawer').getByTestId('confirm').tap();
+    await fx.waitFor();
+  };
+  await hit('card-2');
+  assert.equal(await fx.count(),0); // preview does not play
+  await p.getByTestId('play').tap();
+  await fx.waitFor();
+  assert.equal(await fx.getAttribute('data-side'),'player');
+  assert.match(await fx.innerText(),/突刺/);
+  await at({revision:2, hp:80, turn:1});
+  assert.match(await p.getByTestId('enemy-1').innerText(),/16\/23/);
+  await end();
+  assert.equal(await fx.getAttribute('data-side'),'enemy');
+  assert.match(await fx.innerText(),/黄巾弓手.*关羽/s);
+  assert.match(await fx.innerText(),/护甲挡 3/);
+  assert.ok(await p.locator('#game').evaluate(el=>el.inert));
+  await p.keyboard.press('e'); // no second turn
+  await p.keyboard.press('h'); // no other UI during a hit
+  assert.equal(await p.locator('#drawer').isVisible(),false);
+  await actor.locator('.intent').filter({hasText:'护甲 1'}).waitFor();
+  assert.equal(await hp.innerText(),'80');
+  await fx.filter({hasText:'护甲挡 1'}).waitFor();
+  await at({revision:3, hp:78, turn:2});
+  assert.equal(await hp.innerText(),'78');
+  assert.equal(await fx.count(),0);
+  await hit('events');
+  assert.match(await p.locator('#drawer').innerText(),/护甲挡 3.*未伤体力.*护甲挡 1.*体力 −2/s);
+  await hit('close');
+  await end(); await skip.tap();
+  await at({revision:4, hp:71, turn:3});
+  await end(); await p.keyboard.press('Escape');
+  await at({revision:5, hp:64, turn:4});
+  assert.equal(await p.locator('#drawer').isVisible(),false);
+  await end(); await p.reload(); await hit('continue');
+  await at({revision:6, hp:58, turn:5});
+  assert.equal(await fx.count(),0);
+  assert.equal(await p.getByTestId('combat-summary').count(),0); // no stale replay
+  await hit('menu'); await hit('settings'); await hit('pref-motion'); await hit('close');
+  await hit('end'); await hit('confirm');
+  await at({revision:7, hp:58, turn:6});
+  assert.equal(await fx.count(),0);
+  assert.match(await p.getByTestId('combat-summary').innerText(),/聚势.*武勇/s);
+  await ctx.close();
+  console.log('Card → double hit · live HP/armor · reentry · skip · reload · reduced motion');
 }
 
 async function campaign(browser, url) {
@@ -189,6 +250,7 @@ async function singleFile(browser) {
   try {
     await new Promise(resolve => host.listen(0, '127.0.0.1', resolve));
     const url = 'http://127.0.0.1:'+host.address().port+'/play/';
+    await exchanges(browser, url);
     await singleFile(browser);
     await mobile(browser, url);
     await campaign(browser, url);

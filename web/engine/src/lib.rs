@@ -194,9 +194,13 @@ impl Session {
                         return Err("这一挑战尚未解锁".into());
                     }
                 }
-                let messages = g.apply(action)?;
+                let (messages, trace) = g.apply_with_battle_trace(action)?;
                 track(&mut self.profile, g, false)?;
-                return Ok(self.screen(messages));
+                let mut screen = self.screen(messages);
+                if let Some(trace) = trace {
+                    screen["combat"] = json!(trace);
+                }
+                return Ok(screen);
             }
             Request::Preview { revision, action } => {
                 let g = self.active()?;

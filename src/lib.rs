@@ -3,6 +3,7 @@
 pub mod archetypes;
 pub mod builds;
 pub mod combat;
+pub mod battle_trace;
 pub mod event_stack;
 pub mod resource_events;
 pub mod rng_events;
@@ -352,6 +353,9 @@ pub struct Game {
     /// Offline-only parent-edge trace; never enabled during normal gameplay.
     #[serde(skip)]
     pub(crate) event_parent_trace: Option<Vec<event_parent::EventParentRecord>>,
+    /// Ephemeral presentation trace of a single committed action.
+    #[serde(skip)]
+    pub(crate) battle_trace: Option<Box<battle_trace::BattleTrace>>,
     /// Action-boundary RNG snapshots; absent in old V2 saves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rng_history: Option<Vec<rng_events::RngEvent>>,
@@ -3222,6 +3226,9 @@ impl Game {
             }
             let actual = foe.hp.min(incoming.saturating_sub(blocked));
             foe.hp -= actual;
+            if let Some(trace) = self.battle_trace.as_mut() {
+                trace.impact(blocked, 0, foe.hp, foe.block);
+            }
             (actual, actual > 0 && foe.hp == 0, ambush_shattered && foe.hp > 0)
         };
         self.combat_event(EventKind::DamageDealt, source, actual, Some(format!("foe:{idx}")));
@@ -4007,7 +4014,15 @@ impl Game {
                 Some(value) => value,
                 // Cancelled enemy attacks never strip armor or troops, never
                 // inflict HP damage, and cannot trigger an on-hit follow-up.
-                None => return 0,
+                None => {
+                    if let Some(t) = self.battle_trace.as_mut()
+                        && let Some(at) = t.events.len().checked_sub(1)
+                        && t.events[at].kind == EventKind::EventCountered
+                    {
+                        t.cancelled.push(at);
+                    }
+                    return 0;
+                }
             }
         } else { modified };
         let (damage, protected, reflected) = {
@@ -4020,6 +4035,9 @@ impl Game {
             let damage = self.hp.min(incoming - protected);
             self.hp -= damage;
             if self.hero == Hero::LuBu { b.fury += damage / 2; }
+            if let Some(trace) = self.battle_trace.as_mut() {
+                trace.impact(blocked, protected, self.hp, b.block);
+            }
             (damage, protected, b.thorns)
         };
         self.record_metric(|counter| {
@@ -4826,6 +4844,7 @@ impl Game {
             if self.battle.as_ref().is_some_and(|b| b.foes[i].hp == 0) { continue; }
             let name = self.battle.as_ref().expect("battle").foes[i].name().to_string();
 
+            let observation = self.observe_intent(&intent);
             match intent {
                 Intent::Attack(power) => {
                     let damage = self.enemy_attack(i, power);
@@ -4859,6 +4878,7 @@ impl Game {
                     messages.push(format!("{name}：{}",self.boss_signature(i,technique)));
                 }
             }
+            self.observe_result(i, observation);
             if self.hp == 0 {
                 self.record_metric(|c| c.battles_lost = c.battles_lost.saturating_add(1));
                 self.capture_turn_metrics(true);

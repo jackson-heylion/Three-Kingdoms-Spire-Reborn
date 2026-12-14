@@ -46,7 +46,7 @@
     try{localStorage.setItem(prefKey,JSON.stringify(prefs));}catch{ /* Optional. */ }
   }
   function view(data){
-    s.view=data;s.g=data.game;s.profile=JSON.parse(data.chronicle);
+    s.recent=[];s.view=data;s.g=data.game;s.profile=JSON.parse(data.chronicle);
     s.target=Math.max(1,(s.g?.battle?.foes.findIndex(f=>f.hp>0)??0)+1);
     reset();
     s.ending=s.g?.stage==='combat'?tryAction({type:'end_turn'}):null;
@@ -130,37 +130,26 @@
         '未能保存：'+describe(error)+' 请导出战役。';
     }
   }
-  function pulse(previous,action){
-    if(prefs.motion||!action||!previous)return;
-    const layer=$('#effects');layer.replaceChildren();
-    function flash(el,text,cls){
-      if(!el)return;
-      el.animate?.([{filter:'brightness(1.58)'},{filter:'none'}],{duration:290});
-      const r=el.getBoundingClientRect(),tag=document.createElement('strong');
-      tag.style.left=(r.left+r.width/2)+'px';tag.style.top=(r.top+r.height*.49)+'px';
-      tag.className='impact '+cls;tag.textContent=text;
-      layer.appendChild(tag);setTimeout(()=>tag.remove(),860);
-    }
-    if(previous.stage==='combat'&&s.g.stage==='combat'){
-      const delta=s.g.hp-previous.hp;
-      if(delta)flash($('.actor.ally'),(delta>0?'+':'')+delta,delta>0?'heal':'hurt');
-      else if(s.g.battle.block>previous.battle.block)flash($('.actor.ally'),'甲 +'+(s.g.battle.block-previous.battle.block),'heal');
-      previous.battle.foes.forEach((f,i)=>{
-        const n=s.g.battle.foes[i];
-        if(n&&n.id===f.id&&n.hp<f.hp)flash(byId('enemy-'+(i+1)),String(n.hp-f.hp),'hurt');
-      });
-    }
-  }
   async function accept(next,action=null,reopen=null){
     const prev=s.g;
     const change=!action||prev?.stage!==next.game.stage;
-    const target=s.target;
-    close();view(next);s.screen='play';
+    const target=s.target,history=action&&prev?.battle?s.recent:[];
+    clearDrag();close();view(next);s.screen='play';
     if(!change&&s.g?.battle?.foes[target-1]?.hp>0)s.target=target;
     await persist(action);
+    // The final state is durable before the first frame. No failed animation
+    // may retry the action, suppress rendering, or strand the next turn.
+    try{
+      const report=SanGuoSequence.compose(prev,next,action,C);
+      if(report){
+        const {turn,ending,summary,lines}=report;
+        s.recent=[{turn,ending,summary,lines},...history].slice(0,10);
+        audio.play(action.type);
+        await SanGuoSequence.play(report,prev,game,prefs.motion);
+      }else s.recent=history;
+    }catch(error){console.warn('演出已跳过',error);}
     render(change);
-    audio.play(change?s.g.stage:action?.type);
-    pulse(prev,action);
+    if(change||!s.recent.length)audio.play(change?s.g.stage:action?.type);
     if(reopen)panel(reopen);
     else if(s.g.stage==='map'||s.g.stage==='market'){
       const line=next.messages?.at(-1);

@@ -12,6 +12,9 @@ impl Game {
         let event = CombatEvent {
             seq: b.event_seq, kind, source: source.to_owned(), amount, target,
         };
+        if let Some(trace) = self.battle_trace.as_mut() {
+            trace.events.push(event.clone());
+        }
         let coordinate = event_parent::EventCoordinate {
             encounter: self.telemetry.totals.battles_started,
             seq: event.seq,

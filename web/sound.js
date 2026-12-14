@@ -54,6 +54,16 @@
     enabled=!!p.sound;vol=Math.max(0,Math.min(1,Number(p.volume)/100));
     if(out)out.gain.setTargetAtTime(enabled?vol:0,ctx.currentTime,.03);
   }
+  function impact(b){
+    if(!enabled)return;
+    if(b.block||b.protected){
+      tone(812,.135,.17,0,'triangle',720);tone(1244,.07,.2,.018,'sine',1050);
+    }
+    if(b.hp<0)tone(162,.42,.23,b.block ? .026 : 0,'triangle',48);
+    else if(b.hp>0||b.kind==='heal'){
+      tone(392,.11,.25);tone(523,.09,.21,.05);
+    }else if(!b.block&&!b.protected)tone(320,.13,.18,0,'sine',b.kind==='debuff'?170:508);
+  }
   function play(event){
     if(!enabled)return;
     if(event==='won'||event==='reward'||event==='new'){
@@ -71,6 +81,6 @@
     else if(enabled)unlock();
   });
   window.addEventListener('pagehide',()=>{if(ctx)ctx.suspend().catch(()=>{});});
-  globalThis.SanGuoSound=Object.freeze({configure,unlock,play,
+  globalThis.SanGuoSound=Object.freeze({configure,unlock,play,impact,
     state:(a,inBattle)=>{act=Math.max(0,Math.min(4,a));combat=inBattle;}});
 })();

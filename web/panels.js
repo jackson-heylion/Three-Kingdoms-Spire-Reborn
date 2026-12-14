@@ -29,6 +29,7 @@
     tips:[
       ['先看这一关怎么赢','顶栏是本轮目标。点开查看完整期限和特殊条件。突围、破门、护送都可能在仍有体力时失败。'],
       ['再看对手打算做什么','每名敌将头顶是下轮行动。点选敌将切换目标，牌下方给出本次行动的试算；选中后再按“出牌”，也可把手牌向上拖至敌军。'],
+      ['看懂交锋','招式按实际顺序结算，飘字区分护甲、援军和体力。点“跳过”或按空格、Esc 可立即看结果；设置中“减少动态”可关闭演出。点战报可回看最近交锋。'],
       ['军令与防守','左下军令支付牌费。X 牌消耗当前所有军令。护甲优先抵挡攻击，一般不会保留至下轮。若结束回合会导致败退，先试试用药或换牌。'],
       ['抽牌与弃换','抽牌堆用尽时洗入弃牌。消耗牌本场不再抽到，保留牌可跨回合。获得弃换次数后，选中手牌再点“弃换”。指定检索和复制牌可从对应牌堆选择。'],
       ['状态','武勇提高攻击。虚弱削弱输出，易伤增加承伤，中毒持续伤害。亲兵能代受伤害和攻击。军略在本场持续，点武将可查状态与层数。']
@@ -188,7 +189,10 @@
           nav([['deck','牌组','deck'],['commander','武将','shield']])];
         case 'journal':return ['战报',dossier()+info('近十二条',g.log.slice().reverse().map(line=>`<p class="entry">${e(line)}</p>`))+
           nav([['bonds','因缘','book'],['review','复盘','history',g.history==null],b&&['events','战斗记录','book']])];
-        case 'events':return ['战斗记录',info('阵中军略',b.powers.map(u=>note(u.name+' ×'+u.stacks,u.description)))+
+        case 'events':return ['战斗记录',
+          (s.recent.length?info('最近交锋 · 最新在前',s.recent.map(x=>note('第 '+x.turn+' 回合 · '+(x.ending?'敌方行动':'我方行动'),
+            x.lines.join('；')))):'')+
+          info('阵中军略',b.powers.map(u=>note(u.name+' ×'+u.stacks,u.description)))+
           (g.mode==='custom'?btn('reactions','自定响应','secondary'):'')+
           info('本场 · 最近 80 条',b.events.slice(-80).reverse().map(a=>pair(a.seq+' · '+(eventLabel[a.kind]||'战况'),
             markName(a.source,b)+(a.target?' → '+markName(a.target,b):'')+' '+a.amount)))];

@@ -720,3 +720,149 @@ body.large .command{position:static}
   .tiers i{display:none}
   .start-row .primary{min-height:36px;font-size:1rem}
 }
+
+/* Battle choreography. Pointer events pass through every mark except Skip. */
+.combat-fx{
+  position:fixed;inset:0;z-index:30;overflow:hidden;pointer-events:none;user-select:none;
+  --troop:#96efd5;--seal:#165952;--spark:#ffca69
+}
+.combat-fx[data-side=enemy]{--troop:#ffd0a1;--seal:#8f341f;--spark:#ff6d37}
+.combat-fx[data-side=field]{--troop:#ffe6a9;--seal:#6c4d26}
+.combat-fx:is([data-kind=guard],[data-kind=buff]){--spark:#78e9fb}
+.combat-fx[data-kind=heal]{--spark:#70faba}
+.combat-fx[data-kind=debuff]{--spark:#ddb4ff}
+.fx-running .battle-line{visibility:hidden}
+.fx-call{
+  position:absolute;z-index:1;transform:translateY(-50%);display:flex;align-items:stretch;
+  padding:2px;gap:10px;border:1px solid #cbac76;border-radius:6px;
+  background:linear-gradient(90deg,#081b21,#133437 49%,#091c22);
+  box-shadow:inset 0 0 0 2px #041116,0 5px 11px #02121270;
+  font-size:.96rem;line-height:1.37;container-type:inline-size
+}
+.fx-flag{
+  display:grid;place-content:center;align-self:stretch;text-align:center;flex:none;min-width:56px;
+  background:linear-gradient(115deg,#ffffff17,transparent 48%),var(--seal);color:var(--troop);
+  font:bold 1rem/1.18 var(--song);border:1px solid #f1d59847;border-radius:3px
+}
+.fx-flag small{font:600 .75rem/1.16 Georgia,serif;color:inherit;letter-spacing:.04em}
+.fx-copy{min-width:0;display:flex;flex-direction:column;justify-content:center;flex:1;text-align:center}
+.fx-line{display:flex;align-items:center;justify-content:center;gap:8px}
+.fx-line b,.fx-title,.fx-detail{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.fx-actor{color:#fff4d9}
+.fx-title{color:var(--troop);font:700 1.1em/1.25 var(--song)}
+.fx-hit{flex:none;font-size:.84em;color:var(--gold)}
+.fx-detail{color:var(--gold);font-size:.92em;line-height:1.36;font-weight:550}
+.fx-skip{
+  position:relative;pointer-events:auto;flex:none;min-width:58px;min-height:37px;
+  color:#fce7c0;border-left:1px solid #bb9c6257;font-size:.91em
+}
+.fx-skip:after{content:"";width:8px;height:9px;background:currentColor;clip-path:polygon(0 0,73% 50%,73% 0,100% 0,100% 100%,73% 100%,73% 50%,0 100%)}
+.fx-skip:before{content:"";position:absolute;inset:-5px 0}
+@container(max-width:490px){
+  .fx-flag{font-size:.79rem;min-width:41px}
+  .fx-copy{font-size:.83rem}
+  .fx-line{gap:5px}
+  .fx-skip{min-width:47px;font-size:.8rem;gap:3px;min-height:34px}
+}
+@container(max-width:328px){
+  .fx-flag{font-size:.75rem;min-width:35px}
+  .fx-copy{font-size:.76rem}
+  .fx-line{gap:3px}
+  .fx-skip{min-width:39px;font-size:.78rem}
+  .fx-skip:after{display:none}
+}
+@media(max-width:550px),(orientation:landscape) and (max-height:565px){
+  .fx-call{gap:5px}
+}
+/* Move the illustrated figure, not its health bar, name or intent. */
+.fx-running .clash{opacity:.12}
+.fx-running .foe.selected:not(.fx-source){border-color:transparent;box-shadow:none}
+.fx-running .foe.selected:not(.fx-source):before,.fx-running .foe.selected:not(.fx-source):after{opacity:0}
+.actor.fx-source{
+  --accent:#97ffe0;--flare:#7bffe34d;z-index:2;transition:none;
+  border-color:var(--accent);box-shadow:inset 0 0 30px var(--flare),0 0 21px var(--flare)
+}
+.actor.fx-source.foe{--accent:#ffb26e;--flare:#ff71446b}
+.fx-source .intent{border-color:var(--accent);box-shadow:0 0 12px var(--flare)}
+.fx-source .war-art{transform-origin:50% 90%;animation:fx-cast var(--fx-wind) ease-in-out}
+.fx-target .war-art img{animation:fx-react var(--fx-settle) var(--fx-wind) ease-out}
+@keyframes fx-cast{
+  0%,100%{transform:none}
+  35%{transform:translateX(calc(-.24 * var(--fx-step))) scale(.98);filter:brightness(1.25)}
+  76%{transform:translateX(var(--fx-step)) scale(1.045);filter:brightness(1.15)}
+}
+@keyframes fx-react{
+  0%{transform:none}
+  16%{transform:translateX(var(--fx-kick)) scale(.97);filter:brightness(1.45)}
+  45%{transform:translateX(calc(-.23 * var(--fx-kick)))}
+  88%,100%{transform:none}
+}
+/* A tapered brush stroke travels from the actual actor to its target. */
+.fx-world{position:absolute;inset:0;color:var(--spark)}
+.fx-trail{position:absolute;transform-origin:0 50%}
+.fx-trail svg{
+  display:block;width:100%;height:100%;transform-origin:0 50%;filter:drop-shadow(0 0 5px var(--spark));
+  animation:fx-stroke var(--fx-wind) var(--fx-ready) cubic-bezier(.25,.62,.66,1) both
+}
+@keyframes fx-stroke{
+  0%{transform:scaleX(.07);opacity:0}
+  19%{opacity:1}
+  66%{transform:scaleX(1);clip-path:inset(0 0 0 0);opacity:1}
+  100%{transform:scaleX(1);clip-path:inset(0 0 0 99%);opacity:0}
+}
+.fx-card{
+  position:absolute;color:var(--gold);display:grid;grid-template-columns:minmax(0,1fr);place-items:center;overflow:hidden;
+  width:clamp(67px,min(19vw,13svh),96px);padding:3px;gap:2px;border-radius:4px;
+  background:#0a2427;border:1px solid #ffdf90;box-shadow:0 0 14px var(--spark),0 5px 16px #03141c;
+  animation:fx-deal var(--fx-wind) cubic-bezier(.28,.08,.68,.9) both
+}
+.fx-card .card-picture{height:clamp(28px,7svh,59px);border-bottom:1px solid #f7daaa}
+.fx-card b{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:700 clamp(.72rem,min(3.45vw,1.77svh),1rem)/1.3 var(--song)}
+.fx-order{color:#ffedc5;background:linear-gradient(145deg,#b34d2a,#662516 71%);outline:1px solid #f7d9878c;outline-offset:-4px;padding:6px}
+.fx-order .ic{width:1.55em;height:1.55em}
+@keyframes fx-deal{
+  0%{transform:translate(-50%,-50%) rotate(-10deg) scale(.65);opacity:.12}
+  25%{transform:translate(-50%,calc(-50% - 13px)) rotate(-4deg) scale(1.08);opacity:1}
+  66%{transform:translate(calc(-50% + var(--dx)*.63),calc(-50% + var(--dy)*.63 - 11px)) rotate(5deg) scale(.8);opacity:.86}
+  82%{opacity:0}
+  100%{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(.35);opacity:0}
+}
+.fx-attack{color:#ffac88;--back:#682b1e}
+.fx-guard{color:#8bf5ff;--back:#0a414d}
+.fx-heal{color:#a4ffc8;--back:#134f36}
+.fx-impact{
+  position:absolute;transform:translate(-50%,-50%);aspect-ratio:1;
+  filter:drop-shadow(0 0 6px currentColor)
+}
+.fx-impact svg{display:block;width:100%;height:100%;animation:fx-burst var(--fx-settle) var(--fx-wind) ease-out both}
+@keyframes fx-burst{
+  0%{transform:scale(.42);opacity:0}
+  11%{transform:scale(.91);opacity:1}
+  36%{transform:scale(1);opacity:.95}
+  92%,100%{transform:scale(1.28);opacity:0}
+}
+.fx-score{
+  position:absolute;display:flex;flex-direction:column;align-items:center;gap:2px;
+  animation:fx-lift var(--fx-settle) var(--fx-wind) ease-out both
+}
+.fx-stat{
+  display:flex;align-items:center;justify-content:center;gap:.33em;white-space:nowrap;
+  padding:3px 12px;font:bold clamp(.88rem,1.8svh,1.14rem)/1.1 var(--song);
+  text-shadow:0 1px 3px #000;border-block:1px solid currentColor;
+  background:linear-gradient(104deg,var(--back),#0a1920fa 86%);
+  clip-path:polygon(6% 0,100% 0,94% 100%,0% 100%)
+}
+.fx-stat strong{font:700 clamp(1.25rem,3.3svh,1.95rem)/1 Georgia,serif;color:#fff6d8}
+@media(max-width:550px),(max-height:565px){
+  .fx-stat{font-size:.79rem;padding:2px 9px}
+  .fx-stat strong{font-size:1.24rem}
+  .fx-score.fx-row{flex-direction:row;gap:0}
+  .fx-row .fx-stat{font-size:.7rem;padding:2px 6px}
+  .fx-row .fx-stat strong{font-size:1rem}
+}
+@keyframes fx-lift{
+  0%{transform:translate(-50%,-93%) scale(.84);opacity:0}
+  15%{transform:translate(-50%,-100%) scale(1.08);opacity:1}
+  33%{transform:translate(-50%,-102%) scale(1)}
+  100%{transform:translate(-50%,-110%);opacity:1}
+}

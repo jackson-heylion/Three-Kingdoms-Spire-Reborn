@@ -52,7 +52,7 @@ impl Game {
         let max_hp = hero.max_hp();
         let mut game = Self {
             version: SAVE_VERSION, revision: 0, seed, rng_state: seed.max(1),
-            rng_trace: None, dispatch_parent: None, event_parent_trace: None,
+            rng_trace: None, dispatch_parent: None, event_parent_trace: None, battle_trace: None,
             rng_history: Some(vec![]),
             hero, hp: max_hp, max_hp, gold: 90, floor: 0, stage: Stage::Map,
             last_node: None, route: vec![], deck: deck.clone(), relics: vec!["军旗".into()],
