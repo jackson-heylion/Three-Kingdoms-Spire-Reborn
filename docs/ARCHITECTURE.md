@@ -24,7 +24,13 @@ CLI -> Game::apply(Action) -> Game -> serde_json -> 原子替换磁盘存档。
 
 CLI 与网页版可手动导入/导出战役。两者不共享实时会话，网页也不访问 CLI 的文件路径。[部署、存档和测试](WEB.md)。
 
-## 后续设计：原生图形端与会话协调（未实现）
+## 第三阶段：离线桌面客户端
+
+[桌面版](DESKTOP.md)将同一 Web 前端和 Rust/WASM 应用打入 Electron，独立于网站部署，启动时不访问网络或开启 HTTP 服务。宿主校验资源清单，再按固定的 `tks://campaign/` 来源从内存提供已知文件，禁止页面导航、弹窗、远程请求和 Node 权限。检查点和手动档复用浏览器存档适配器，但数据保存在独立应用档案内。
+
+Windows 和 macOS 由 Electron 拒绝同档的第二个实例；Linux 通过单独的 SQLite 事务锁保护该桌面档案。锁文件不保存战役，也不协调网站或 CLI。三界面可以通过战役 JSON 手动接力，不会在后台合并存档。
+
+## 后续设计：SwiftUI 与会话协调（未实现）
 
     SwiftUI macOS App ── native bridge ──┐
                                          │

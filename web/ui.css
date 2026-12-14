@@ -5,8 +5,8 @@
   --ink:#07191e; --deep:#081d21; --paper:#ffefd5; --gold:#efc67f;
   --line:#c99c5a70; --jade:#95d7bf; --hero:#79c7a8; --muted:#bacbc3;
   --veil:linear-gradient(161deg,#173236ef,#0a2227f7 55%,#06181df5);
-  --song:"STSong","Songti SC","Noto Serif CJK SC","Source Han Serif SC","SimSun",serif;
-  --sans:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei","WenQuanYi Micro Hei",system-ui,sans-serif;
+  --song:"STSong","Songti SC","Noto Serif CJK SC","Source Han Serif SC","SimSun","Noto Sans SC Variable",serif;
+  --sans:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei","WenQuanYi Micro Hei","Noto Sans SC Variable",system-ui,sans-serif;
   --card-width:clamp(136px,min(13vw,19.4svh),178px);
   --card-height:clamp(184px,26svh,233px);
   --arena-height:clamp(144px,calc(46svh - 165px),364px);

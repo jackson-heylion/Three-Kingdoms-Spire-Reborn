@@ -3,11 +3,11 @@
 const origin = 'tks://campaign/';
 const types = {
   html:'text/html; charset=utf-8', js:'text/javascript; charset=utf-8', css:'text/css; charset=utf-8',
-  svg:'image/svg+xml', png:'image/png', wasm:'application/wasm', webmanifest:'application/manifest+json'
+  woff2:'font/woff2', svg:'image/svg+xml', png:'image/png', wasm:'application/wasm', webmanifest:'application/manifest+json'
 };
 const policy = [
   "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "connect-src 'self'",
-  "img-src 'self' blob:", "style-src 'self' 'unsafe-inline'", "manifest-src 'self'",
+  "font-src 'self'", "img-src 'self' blob:", "style-src 'self' 'unsafe-inline'", "manifest-src 'self'",
   "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"
 ].join('; ');
 

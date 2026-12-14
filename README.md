@@ -17,7 +17,13 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory dist/web
 
 访问 `http://127.0.0.1:8080/`。网页与终端共用 Rust 游戏规则，可通过战役 JSON 换端。自动进度只在当前浏览器保存，换设备前请先导出。详见 [网页版玩法、部署与回归测试](docs/WEB.md)。
 
-> 当前仍为单人 Alpha，支持五幕 40 层、经典三幕、每日挑战和自由演武。未实现原生图形客户端、云存档和多人联机，不把新增界面等同于完成全部 1.0 验收。参见 [P1 验收表](docs/P1_ACCEPTANCE.md)、[功能矩阵](docs/FEATURE_MATRIX.md) 和 [路线图](docs/ROADMAP.md)。
+## 安装桌面版
+
+Windows x64、macOS（Intel 与 Apple 芯片）和 Linux x64 各有独立的离线应用。安装后从系统菜单启动，有自己的窗口、全屏菜单、自动档和三个手动槽位。桌面与网页之间通过“导出战役 → 导入战役”接力，不会自动同步。
+
+选择通过验收的 [Desktop campaign 构建](https://github.com/jackson-heylion/Three-Kingdoms-Spire-Reborn/actions/workflows/desktop.yml)，解压对应平台的产物。这是未签名的测试构建；如果系统拦截，请使用网页版，不要关闭系统安全保护。详见 [安装、换端与构建](docs/DESKTOP.md)。
+
+> 当前仍为单人 Alpha，支持五幕 40 层、经典三幕、每日挑战和自由演武。桌面客户端使用 Electron，未实现 SwiftUI 客户端、云存档和多人联机，不把新增界面等同于完成全部 1.0 验收。参见 [P1 验收表](docs/P1_ACCEPTANCE.md)、[功能矩阵](docs/FEATURE_MATRIX.md) 和 [路线图](docs/ROADMAP.md)。
 
 ## 终端版：开始五幕战役（40 层）
 
@@ -125,7 +131,7 @@ cargo run --bin tks -- --plain
 cargo run --bin tks -- --save-dir ./custom-saves
 ```
 
-**注意**：当前没有多进程写锁，暂时不要同时启动两个终端窗口操作同一存档。网页版另存于浏览器，不会直接读写终端进度。原生图形 App 和本机会话协调服务尚未实现。
+**注意**：同一终端存档目录只允许一个写入进程。网页版和桌面版分别保存，不会直接读写终端进度；没有跨端实时会话服务。
 
 ## 选牌与 X 费用的操作示例
 

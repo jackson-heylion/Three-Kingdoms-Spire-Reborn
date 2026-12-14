@@ -45,8 +45,9 @@
 - Rust 核心/CLI 单测、两条严格 Gherkin BDD、双平台真实 CLI 故障注入验证“拒绝退出→保持原档→修复→退出→坏档恢复”。[PR #19 双平台 CI #39186286153](https://github.com/jackson-heylion/Three-Kingdoms-Spire-Reborn/actions/runs/39186286153) 的 macOS 14、Ubuntu 与跨平台确定性检查均为 success；纯文档状态更新后仍以最终 HEAD CI 为准。
 - 此修复不涵盖不可恢复的存储硬件故障、跨文件事务、强制关闭进程、真人 TUI、完整事件源、职业平衡、120回审校及国际化；P1仍未完成，不发布1.0。
 
-## P2 原生图形与 HTML 三界面（2026-12-14：网页版已实现）
+## P2 图形与 HTML 三界面（2026-12-14：网页与桌面客户端）
 
+- [x] 共用 Rust/WASM 战役的 [Electron 离线桌面端](DESKTOP.md)：Windows x64、macOS 双架构、Linux x64 构建与安装包回归脚本
 - [ ] Rust 核心 → SwiftUI/UniFFI macOS 原生 GUI
 - [x] Rust 核心 → WASM/HTML 断点自适应 [Web 前端](WEB.md)，包含静态站和单文件，支持触摸、键盘与 JSON 换端
 - [ ] 127.0.0.1 本机 Session Coordinator、修订号 CAS + 安全 Origin 鉴权

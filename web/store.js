@@ -99,7 +99,7 @@
       if(!Array.isArray(ledger.slots)||typeof ledger.token!=='string')throw new Error('存档索引异常');
     }catch{
       type='memory';ledger=empty();
-      warning='浏览器存储不可用，本次仅在内存中游玩。退出前请导出存档。';
+      warning='本机存储不可用，本次仅在内存中游玩。退出前请导出存档。';
     }
     function replace(fn){
       const token=ledger.token;

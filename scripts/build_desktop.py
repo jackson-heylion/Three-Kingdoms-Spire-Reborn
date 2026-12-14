@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import struct
 import subprocess
@@ -26,6 +27,7 @@ TITLE = PACKAGE['productName']
 VERSION = PACKAGE['version']
 CACHE = APP/'.cache'
 OUTPUT = APP/'out'
+FONT = APP/'node_modules/@fontsource-variable/noto-sans-sc'
 
 
 def sha(path: Path) -> str:
@@ -72,12 +74,47 @@ def icons(dest: Path):
     (dest/'seal.icns').write_bytes(b'icns'+struct.pack('>I', 8+len(chunks))+chunks)
 
 
+def fonts(web: Path):
+    """Package local fallback glyphs for PCs that lack Chinese system fonts."""
+    rules = (FONT/'index.css').read_text(encoding='utf-8')
+    assets = re.findall(r'url\(\./files/([a-z0-9.-]+\.woff2)\)', rules)
+    if not assets or len(assets) != rules.count('url('):
+        raise RuntimeError('Unexpected local font stylesheet')
+    for name in assets:
+        shutil.copyfile(FONT/'files'/name, web/name)
+    with (web/'ui.css').open('a', encoding='utf-8', newline='\n') as out:
+        out.write('\n'+rules.replace('url(./files/', 'url(./'))
+
+
+def notices(folder: Path):
+    """Keep the game dependency and font notices next to the runtime license."""
+    parts = ['Noto Sans SC · @fontsource-variable/noto-sans-sc',
+             (FONT/'LICENSE').read_text(encoding='utf-8')]
+    output = subprocess.check_output([
+        'cargo','metadata','--offline','--locked','--manifest-path','web/engine/Cargo.toml',
+        '--filter-platform','wasm32-unknown-unknown','--format-version=1'], cwd=ROOT)
+    for crate in json.loads(output)['packages']:
+        if crate['source'] is None:
+            continue
+        base = Path(crate['manifest_path']).parent
+        parts.append(f"{crate['name']} {crate['version']}")
+        primary = base/'LICENSE-MIT'
+        if not primary.is_file():
+            primary = base/'LICENSE'
+        parts.append(primary.read_text(encoding='utf-8'))
+        unicode_license = base/'LICENSE-UNICODE'
+        if unicode_license.is_file():
+            parts.append(unicode_license.read_text(encoding='utf-8'))
+    (folder/'THIRD_PARTY_NOTICES.txt').write_text('\n\n'.join(parts), encoding='utf-8')
+
+
 def assemble(stage: Path, os_name: str, arch: str, out: Path) -> Path:
     # Never glob the checkout or the developer's dist/. Only freshly built
     # static assets and the local protocol host are included in app.asar.
     source = stage/'source'
     build_web(source, offline=False)
     web = source/'web'
+    fonts(web)
     shutil.copyfile(APP/'guard.js', web/'guard.js')
     page = web/'index.html'
     html = page.read_text(encoding='utf-8')
@@ -99,6 +136,12 @@ def assemble(stage: Path, os_name: str, arch: str, out: Path) -> Path:
     folder = Path(info['directory']).resolve()
     if folder.parent != out.resolve() or (info['platform'], info['arch']) != (os_name, arch):
         raise RuntimeError('Unexpected application directory')
+    notices(folder)
+    if os_name == 'darwin':
+        resources = folder/f'{TITLE}.app'/'Contents/Resources'
+        for filename in ('THIRD_PARTY_NOTICES.txt', 'LICENSE', 'LICENSES.chromium.html'):
+            if (folder/filename).is_file():
+                shutil.copyfile(folder/filename, resources/filename)
     return folder
 
 
@@ -180,10 +223,12 @@ def windows(folder: Path, stage: Path, dest: Path):
         command = 'RMDir' if f.is_dir() else 'Delete'
         lines.append(f'{command} "$INSTDIR\\{rel}"')
     (stage/'remove.nsh').write_text('\n'.join(lines)+'\n',encoding='utf-8-sig')
+    installer = stage/'installer.nsi'
+    installer.write_text((APP/'installer.nsi').read_text(encoding='utf-8'), encoding='utf-8-sig')
     flag = '/' if sys.platform == 'win32' else '-'
     subprocess.run([nsis,flag+'V2',flag+'DVERSION='+VERSION,flag+'DBUILD='+str(stage),
                     flag+'DAPPLICATION='+str(folder),flag+'DOUTPUT='+str(dest),
-                    str(APP/'installer.nsi')],check=True)
+                    str(installer)],check=True)
 
 
 def main():

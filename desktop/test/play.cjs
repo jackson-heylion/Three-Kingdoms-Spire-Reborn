@@ -25,6 +25,9 @@ async function launch(dir){
   });
   try{
     const p = await app.firstWindow({timeout:25000});
+    if(headless){
+      await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1320,800));
+    }
     p.setDefaultTimeout(12000);
     p.on('pageerror', e => failures.push(e.message));
     p.on('request', r => { if(/^https?:/.test(r.url())) failures.push('remote: '+r.url()); });
@@ -46,6 +49,10 @@ async function launch(dir){
     assert.deepEqual(await p.evaluate(() => [typeof require,typeof process,typeof Buffer]),
       ['undefined','undefined','undefined']);
     await p.locator('h1 img').evaluate(img=>img.decode());
+    assert.ok(await p.evaluate(async()=>{
+      const faces=await document.fonts.load('16px "Noto Sans SC Variable"', '三国登塔录关羽');
+      return faces.length>0 && faces.every(font=>font.status==='loaded');
+    }), 'Offline Chinese fallback typeface unavailable');
     const g=p.locator('#game');
     const idle=()=>p.locator('#game[aria-busy=false]').waitFor({state:'attached'});
     const state=async()=>{await idle();return g.evaluate(n=>({...n.dataset}));};
@@ -90,7 +97,10 @@ async function run(dir){
       await check({phase:'map',revision:0,hero:'guanyu',seed:247510});
       for(let i=1;i<=4;i++)await act(i);
       await check({phase:'combat',revision:4,floor:2});
-      await p.locator('.actor img, .hand .card img').evaluateAll(imgs=>Promise.all(imgs.map(im=>im.decode())));
+      assert.ok(await p.locator('.actor img, .hand .card img').evaluateAll(async imgs=>{
+        await Promise.all(imgs.map(im=>im.decode()));
+        return imgs.length>=3;
+      }), 'Expected decoded portraits and cards');
       await hit('menu'); await hit('save'); await hit('save-0'); await hit('close');
       // In the isolated test profile only, choose a temp file instead of
       // waiting for a human in the OS save dialog. Exercise the real Blob link.
@@ -124,7 +134,7 @@ async function run(dir){
       await hit('menu'); await hit('verify');
       assert.match(await p.locator('#drawer').innerText(),new RegExp(count+' 步'));
       await hit('close');
-      if(process.env.TKS_SCREENSHOT) await p.screenshot({path:process.env.TKS_SCREENSHOT});
+      if(process.env.TKS_SCREENSHOT) await p.screenshot({path:path.resolve(process.env.TKS_SCREENSHOT)});
       assert.deepEqual(failures,[]);
       console.log('Verified packaged Electron',runtime.version,process.platform,process.arch,
         '| native restart, import/export, save slots, images, sandbox | actions:',count);

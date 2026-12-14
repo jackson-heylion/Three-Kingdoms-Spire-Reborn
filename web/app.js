@@ -126,7 +126,7 @@
     s.latest=ledger.pack(s.view,snapshot,actions);
     try{await s.store.write(s.latest);s.problem=s.store.warning;}
     catch(error){
-      s.problem=error?.name==='QuotaExceededError'?'此浏览器存档空间不足。退出前请先导出战役。':
+      s.problem=error?.name==='QuotaExceededError'?'本机存档空间不足。退出前请先导出战役。':
         '未能保存：'+describe(error)+' 请导出战役。';
     }
   }
@@ -367,7 +367,7 @@
           const saved=s.latest?await ledger.unpack(fresh,s.latest):fresh.call({op:'view'});
           s.vm=fresh;view(saved);close();render(true);
           notify('操作未完成，已回到上一次进度。请检查文件是否完整。',true);
-        }catch{notify('引擎无法恢复，请刷新网页并选择上一步备份。',true);}
+        }catch{notify('引擎无法恢复，请重新打开游戏并选择上一步备份。',true);}
       }else notify(describe(error),true);
     }finally{
       busy=false;game.setAttribute('aria-busy','false');drawer.setAttribute('aria-busy','false');
@@ -481,7 +481,7 @@
   boot().catch(error=>{
     game.dataset.phase='error';game.setAttribute('aria-busy','false');
     const block=document.createElement('article');block.className='splash';
-    const msg=document.createElement('p');msg.textContent='加载失败：'+describe(error)+' 请使用支持 WebAssembly 的浏览器，或打开完整离线版。';
+    const msg=document.createElement('p');msg.textContent='加载失败：'+describe(error)+(location.protocol==='tks:'?' 请检查游戏安装是否完整。':' 请使用支持 WebAssembly 的浏览器，或打开完整离线版。');
     const retry=document.createElement('button');retry.textContent='重试';retry.className='secondary';retry.onclick=()=>location.reload();
     block.append(msg,retry);game.replaceChildren(block);
   });

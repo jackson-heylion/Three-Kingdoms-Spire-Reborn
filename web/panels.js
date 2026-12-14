@@ -1,6 +1,7 @@
 /* Panels are generated on demand, not during every card or pointer action. */
 (() => {
   'use strict';
+  const desktop=globalThis.location?.protocol==='tks:';
   const {esc:e,ic,btn,tool,face,pair,empty,stage}=Ink;
   const opt=(value,label,current)=>`<option value="${e(value)}"${value===current?' selected':''}>${e(label)}</option>`;
   const options=(items,value)=>Object.entries(items).map(([id,name])=>opt(id,name,value)).join('');
@@ -23,7 +24,7 @@
       ['五幕征途 · 四十层','每幕八层。每层只走一条路，走过的岔口不能折返。击败本幕主帅可获赐福，最后一幕后结算战功。'],
       ['经典三幕 · 二十一层','保留旧制战役。标准模式按武将解锁飞升；每日挑战固定日期、种子和武将；自由演武可选飞升 0–10，并在首层前设置已解锁的额外挑战。'],
       ['同一种子，不同抉择','种子控制开局与随机次序。武将、难度、分支和行动一致时，可按步重演。地图上的“章节分支”只可在进入首层前调整。'],
-      ['本地保存','游戏不会上传进度。自动档、上一步和三个手动槽位保存在此浏览器；无痕模式、换域名、换设备或清除网站数据可能导致本机进度丢失，请定期导出 JSON。']
+      ['本地保存',desktop?'自动档、上一步和三个手动槽位保存在当前系统用户的应用资料中。切换设备、切换网页版或重装系统前请导出战役 JSON。':'游戏不会上传进度。自动档、上一步和三个手动槽位保存在此浏览器；无痕模式、换域名、换设备或清除网站数据可能导致本机进度丢失，请定期导出 JSON。']
     ],
     tips:[
       ['先看这一关怎么赢','顶栏是本轮目标。点开查看完整期限和特殊条件。突围、破门、护送都可能在仍有体力时失败。'],
@@ -73,7 +74,7 @@
           ${mode!=='save'?btn('load-'+key,'读取','secondary',{disabled:!r}):''}
         </div></article>`;
       }
-      return `<p>${e(s.problem||'进度仅保存在此浏览器。跨设备请导出战役文件再导入。')}</p>
+      return `<p>${e(s.problem||(desktop?'仅保存在本机。与网页端接力时，请手动导出和导入战役。':'进度仅保存在此浏览器。跨设备请导出战役文件再导入。'))}</p>
         ${mode==='save'?'':slot(data.auto,'auto','自动进度')+slot(data.previous,'previous','上一步备份')}
         ${data.slots.map((x,i)=>slot(x,i,'手动档 '+(i+1))).join('')}
         ${nav([['pick-file','导入战役','load'],s.g&&['export','导出战役','save'],['export-profile','导出战功簿','book']])}

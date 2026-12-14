@@ -4,7 +4,7 @@ const {test} = require('node:test');
 const {serve,origin} = require('../origin.cjs');
 const files = new Map([
   ['index.html', Buffer.from('start')], ['game.wasm', Buffer.from([0,97,115,109])],
-  ['bad.txt',Buffer.from('not served')]
+  ['local.woff2',Buffer.from('font')],['bad.txt',Buffer.from('not served')]
 ]);
 const get = url => serve(files,{url,method:'GET'});
 
@@ -16,6 +16,8 @@ test('local document and typed WASM use a restrictive policy',async()=>{
   assert.match(csp,/script-src 'self' 'wasm-unsafe-eval'/);
   assert.doesNotMatch(csp,/\s'unsafe-eval'/);
   assert.match(csp,/frame-ancestors 'none'/);
+  assert.match(csp,/font-src 'self'/);
+  assert.equal(get(origin+'local.woff2').headers.get('Content-Type'),'font/woff2');
   const wasm=get(origin+'game.wasm');
   assert.equal(wasm.headers.get('Content-Type'),'application/wasm');
   assert.deepEqual([...new Uint8Array(await wasm.arrayBuffer())],[0,97,115,109]);
