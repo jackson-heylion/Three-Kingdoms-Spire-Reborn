@@ -17,7 +17,6 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "web"
 DIST = ROOT / "dist"
-OUT = DIST / "web"
 TARGET = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve()
 WASM = TARGET / "wasm32-unknown-unknown" / "release" / "tks_web.wasm"
 
@@ -55,31 +54,46 @@ def encoded(data: bytes) -> str:
     return base64.b64encode(data).decode("ascii")
 
 
-def build():
+def build(dist=DIST, *, offline=True):
+    """Write one self-contained site. The desktop target supplies a fresh dist."""
     os.chdir(ROOT)
+    out = dist / "web"
+    env = dict(os.environ)
+    # Avoid embedding user home and absolute checkout paths in release panics.
+    # Cargo's unit separator keeps spaces in OS and workspace paths intact.
+    cargo_home = Path(env.get("CARGO_HOME", Path.home() / ".cargo")).resolve()
+    encoded_flags = env.get("CARGO_ENCODED_RUSTFLAGS", "")
+    flags = encoded_flags.split("\x1f") if encoded_flags else env.get("RUSTFLAGS", "").split()
+    flags.extend([f"--remap-path-prefix={ROOT}=tks",
+                  f"--remap-path-prefix={cargo_home}=cargo"])
+    env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     subprocess.run(["cargo", "build", "--locked", "--release",
         "--target", "wasm32-unknown-unknown", "--manifest-path",
-        "web/engine/Cargo.toml", "--target-dir", str(TARGET)], check=True)
-    OUT.mkdir(parents=True, exist_ok=True)
+        "web/engine/Cargo.toml", "--target-dir", str(TARGET)], check=True, env=env)
+    out.mkdir(parents=True, exist_ok=True)
     html = (SRC / "index.html").read_text(encoding="utf-8")
     scripts = re.findall(r'<script src="\./([\w-]+\.js)"></script>',html)
     files = ["index.html", "title.svg", "ui.css", "app.webmanifest", *scripts]
     for name in files:
-        shutil.copyfile(SRC / name, OUT / name)
-    shutil.copyfile(WASM, OUT / WASM.name)
+        shutil.copyfile(SRC / name, out / name)
+    shutil.copyfile(WASM, out / WASM.name)
     files.append(WASM.name)
     for n in [192,512]:
         name=f"icon-{n}.png"
-        (OUT / name).write_bytes(icon(n))
+        (out / name).write_bytes(icon(n))
         files.append(name)
 
     sw=(SRC / "sw.js").read_text(encoding="utf-8")
     digest=hashlib.sha256(sw.encode())
     for name in files:
         digest.update(name.encode())
-        digest.update((OUT / name).read_bytes())
-    (OUT / "sw.js").write_text(sw.replace("__FILES__", json.dumps(files)).replace(
+        digest.update((out / name).read_bytes())
+    (out / "sw.js").write_text(sw.replace("__FILES__", json.dumps(files)).replace(
         "__HASH__", digest.hexdigest()[:18]), encoding="utf-8")
+
+    print(f"Static site: {out} ({digest.hexdigest()[:18]})")
+    if not offline:
+        return
 
     portable=re.sub(r'<link rel="(manifest|icon|apple-touch-icon)"[^>]+>','',html)
     portable=portable.replace('<link rel="stylesheet" href="./ui.css">',
@@ -93,9 +107,8 @@ def build():
         if '</script' in code.lower():
             raise ValueError(f"{name}: inline script boundary")
         portable=portable.replace(f'<script src="./{name}"></script>',f'<script>\n{code}\n</script>')
-    file=DIST / "三国登塔录.html"
+    file=dist / "三国登塔录.html"
     file.write_text(portable,encoding="utf-8")
-    print(f"Static site: {OUT} ({digest.hexdigest()[:18]})")
     print(f"Offline: {file} ({file.stat().st_size:,} bytes)")
 
 
