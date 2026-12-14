@@ -94,7 +94,9 @@ function showWindow(){
     main.show(); main.focus();
     return;
   }
-  const area = screen.getPrimaryDisplay().workAreaSize;
+  // Virtual displays and reconnects can briefly report a 1×1 work area.
+  const work = screen.getPrimaryDisplay().workAreaSize;
+  const area = work.width>=320 && work.height>=240 ? work : {width:1180,height:720};
   const win = new BrowserWindow({
     title:productName, backgroundColor:'#081d21', show:false,
     width:Math.min(area.width,1440), height:Math.min(area.height,900),
