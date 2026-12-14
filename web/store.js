@@ -113,6 +113,7 @@
     }
     return {
       get type(){return type;}, get warning(){return warning;},get ledger(){return ledger;},
+      close(){db?.close();},
       async refresh(){
         if(type==='idb')ledger=await transaction(db);
         else if(type==='local')ledger=local();

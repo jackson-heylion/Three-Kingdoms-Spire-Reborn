@@ -19,6 +19,12 @@
   const byId=id=>document.querySelector('[data-testid="'+CSS.escape(id)+'"]');
   const phase=()=>s.screen==='play'?s.g.stage:s.screen;
   const val=id=>document.getElementById(id).value;
+  function clearNotice(){
+    clearTimeout(timer);
+    for(const status of [toast,$('#panel-status')]){
+      if(status){status.className='';status.textContent='';}
+    }
+  }
   function notify(message,bad=false){
     if(!message)return;
     const status=drawer.open?$('#panel-status'):toast;
@@ -80,7 +86,7 @@
     if(!x)return;
     const offset=keep?drawer.scrollTop:0,focused=document.activeElement?.dataset?.testid;
     const [title,body]=P.show(s,x.id,x.arg);
-    clearTimeout(timer);toast.textContent='';toast.className='';
+    clearNotice();
     drawer.dataset.panel=x.id;
     drawer.innerHTML=`<header class="panel-head">${stack.length>1?tool('panel-back','back','返回上页'):'<span></span>'}
       <h2 id="panel-title">${esc(title)}</h2>${tool('close','close','关闭')}</header>
@@ -217,12 +223,16 @@
     // Refresh only on the explicitly chosen latest automatic slot. A stale
     // tab must not silently adopt another window's token on a failed load.
     if(key==='auto'){
-      const fresh=await ledger.open(),entry=fresh.ledger.auto;
-      if(!entry)throw new Error('没有可用的自动进度。');
-      const data=await ledger.unpack(s.vm,entry);
-      s.store=fresh;s.latest=entry;s.problem=fresh.warning;
-      close();view(data);s.screen='play';render(true);
-      return;
+      const fresh=s.store.type==='memory'?s.store:await ledger.open();
+      try{
+        const entry=fresh.ledger.auto;
+        if(!entry)throw new Error('没有可用的自动进度。');
+        const data=await ledger.unpack(s.vm,entry);
+        if(fresh!==s.store)s.store.close();
+        s.store=fresh;s.latest=entry;s.problem=fresh.warning;
+        close();view(data);s.screen='play';render(true);
+        return;
+      }finally{if(fresh!==s.store)fresh.close();}
     }
     const entry=key==='previous'?s.store.ledger.previous:s.store.ledger.slots[Number(key)];
     const data=await ledger.unpack(s.vm,entry,true);
@@ -345,6 +355,7 @@
   }
   async function guarded(callback){
     if(busy)return;
+    clearNotice();
     busy=true;game.setAttribute('aria-busy','true');drawer.setAttribute('aria-busy','true');
     try{
       try{audio.unlock();}catch{prefs.sound=false;applyPrefs();}

@@ -568,7 +568,7 @@ body.large .command{position:static}
   .energy span{display:none}
   .combat-tools:has(.assault) .pile-btn small,.combat-tools:has(.assault) .assault small{display:none}
   .combat-tools:has(.assault) .flask,.combat-tools:has(.assault) .pile-btn{min-width:32px;padding-inline:5px}
-  .combat-tools:has(.assault) .pile-btn .ic{display:none}
+  .combat-tools:has(.assault) .pile-btn .ic{width:13px;height:13px}
   .combat-tools:has(.assault) .energy b{width:33px;height:33px}
   .combat-tools:has(.assault) .flasks{gap:3px}
   .combat-tools:has(.assault) .end{padding-inline:6px}
@@ -646,7 +646,7 @@ body.large .command{position:static}
   .commander{gap:10px}
   .life .ic{display:inline-block}
   .combat-tools:has(.assault) .end{font-size:.72rem;padding-inline:4px}
-  .combat-tools:has(.assault) .pile-btn{min-width:23px}
+  .combat-tools:has(.assault) .pile-btn{min-width:32px;padding-inline:3px;gap:2px}
   .map-key{gap:4px;font-size:.6rem}
   .map-tail{gap:4px}
 }
