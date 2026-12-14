@@ -225,15 +225,20 @@ def windows(folder: Path, stage: Path, dest: Path):
             raise ValueError('Unexpected packaged filename')
         command = 'RMDir' if f.is_dir() else 'Delete'
         lines.append(f'{command} "$INSTDIR\\{rel}"')
-    (stage/'remove.nsh').write_text('\n'.join(lines)+'\n',encoding='utf-8-sig')
+    # Inline the generated whitelist: Windows makensis may resolve an
+    # !include differently from the input files, even for "./remove.nsh".
     installer = stage/'installer.nsi'
-    installer.write_text((APP/'installer.nsi').read_text(encoding='utf-8'), encoding='utf-8-sig')
+    template = (APP/'installer.nsi').read_text(encoding='utf-8')
+    marker = '  ; @REMOVE_GAME_FILES@'
+    if template.count(marker) != 1:
+        raise RuntimeError('Missing or ambiguous uninstall list marker')
+    installer.write_text(template.replace(marker, '\n'.join(lines)), encoding='utf-8-sig')
     flag = '/' if sys.platform == 'win32' else '-'
     # Some Windows makensis builds decode /D arguments in the system code
     # page, turning Chinese paths into question marks. Use only ASCII relative
     # names on the command line. Keep the UI and shortcuts in Unicode.
     shutil.copytree(folder, stage/'payload')
-    subprocess.run([nsis,flag+'V2',flag+'DVERSION='+VERSION,flag+'DBUILD=.',
+    subprocess.run([nsis,flag+'V2',flag+'DVERSION='+VERSION,
                     flag+'DOUTPUT=sanguo-dengta.exe',installer.name],check=True,cwd=stage)
     (stage/'sanguo-dengta.exe').replace(dest)
 
