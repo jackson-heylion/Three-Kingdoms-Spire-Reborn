@@ -45,7 +45,7 @@ FunctionEnd
 Section "安装"
   SetOutPath "$INSTDIR"
   SetOverwrite on
-  File /r "${APPLICATION}/*"
+  File /r "payload\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortCut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\sanguo-dengta.exe"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${PRODUCT}"

@@ -186,8 +186,11 @@ StartupWMClass={NAME}
     image = share/'icons/hicolor/512x512/apps'
     image.mkdir(parents=True)
     shutil.copyfile(stage/'seal.png', image/f'{NAME}.png')
-    subprocess.run(['dpkg-deb','--root-owner-group','--threads-max=2','-Zxz','-z4',
-                    '--build',str(pkg),str(dest)],check=True)
+    # Older dpkg-deb (including Ubuntu 22.04) rejects --threads-max; it
+    # ignores this optional limit instead of aborting the whole installer.
+    subprocess.run(['dpkg-deb','--root-owner-group','-Zxz','-z4',
+                    '--build',str(pkg),str(dest)],check=True,
+                   env={**os.environ, 'DPKG_DEB_THREADS_MAX':'2'})
     subprocess.run(['dpkg-deb','--field',str(dest),'Package','Version','Architecture'],check=True)
 
 
@@ -226,9 +229,13 @@ def windows(folder: Path, stage: Path, dest: Path):
     installer = stage/'installer.nsi'
     installer.write_text((APP/'installer.nsi').read_text(encoding='utf-8'), encoding='utf-8-sig')
     flag = '/' if sys.platform == 'win32' else '-'
-    subprocess.run([nsis,flag+'V2',flag+'DVERSION='+VERSION,flag+'DBUILD='+str(stage),
-                    flag+'DAPPLICATION='+str(folder),flag+'DOUTPUT='+str(dest),
-                    str(installer)],check=True)
+    # Some Windows makensis builds decode /D arguments in the system code
+    # page, turning Chinese paths into question marks. Use only ASCII relative
+    # names on the command line. Keep the UI and shortcuts in Unicode.
+    shutil.copytree(folder, stage/'payload')
+    subprocess.run([nsis,flag+'V2',flag+'DVERSION='+VERSION,flag+'DBUILD=.',
+                    flag+'DOUTPUT=sanguo-dengta.exe',installer.name],check=True,cwd=stage)
+    (stage/'sanguo-dengta.exe').replace(dest)
 
 
 def main():
