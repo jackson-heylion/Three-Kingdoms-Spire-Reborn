@@ -76,6 +76,13 @@ async function launch(dir){
         if(target!==(await state()).target) await hit('enemy-'+target);
         await hit((op==='play'?'card-':'potion-')+i);
         await check({revision:n-1});
+        if(n===4){ // H also works over a selected card without cancelling it.
+          await p.keyboard.press('h');
+          await p.locator('#drawer[data-panel="help"]').waitFor();
+          await p.keyboard.press('Escape');
+          await p.locator('#drawer').waitFor({state:'hidden'});
+          await check({phase:'combat',revision:n-1});
+        }
         await hit(op);
       }else{
         await hit(op==='choose'?'choice-'+i:op);

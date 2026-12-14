@@ -159,15 +159,28 @@ async function mobile(browser, url) {
 async function singleFile(browser) {
   const {ctx, p, hit, at, begin} = await player(browser, portable, 390, 844);
   await begin('guanyu', 'warlords');
+  const help = async revision => {
+    await p.keyboard.press('h');
+    await p.locator('#drawer[data-panel="help"]').waitFor();
+    await p.keyboard.press('Escape');
+    await p.locator('#drawer').waitFor({state:'hidden'});
+    await at({revision});
+  };
+  await help(0);
   await hit('choice-2'); await hit('choice-1'); await hit('choice-1');
   await p.setViewportSize({width:844, height:390});
   await at({phase:'combat', revision:3});
-  await hit('card-4'); await hit('play');
+  await help(3);
+  await hit('card-4');
+  await help(3);
+  await hit('play');
   await at({phase:'combat', revision:4});
   await p.keyboard.press('p'); await p.locator('#drawer[data-panel="piles"]').waitFor();
+  await p.keyboard.press('h'); // Never replace an existing sheet.
+  assert.equal(await p.locator('#drawer').getAttribute('data-panel'), 'piles');
   await p.keyboard.press('Escape'); await p.locator('#drawer').waitFor({state:'hidden'});
   await ctx.close();
-  console.log('390 px · rotate to 844 px · offline single file · piles hotkey');
+  console.log('390 px · rotate to 844 px · offline single file · H/Esc, selection and piles hotkeys');
 }
 
 (async () => {

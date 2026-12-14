@@ -440,8 +440,12 @@
     if(k==='escape'){
       if(s.cardIndex||s.slot){reset();render();return;}
       id=s.screen==='setup'?'home':s.screen==='play'?'menu':null;
-    }else if(k==='h')id='help';
-    else if(k==='d'&&s.screen==='play')id='deck';
+    }else if(k==='h'){
+      // During play the help button lives inside the closed menu.
+      event.preventDefault();
+      guarded(()=>dispatch('help'));
+      return;
+    }else if(k==='d'&&s.screen==='play')id='deck';
     else if(battle&&k==='t'){
       const foes=s.g.battle.foes;
       for(let i=0;i<foes.length;i++){
