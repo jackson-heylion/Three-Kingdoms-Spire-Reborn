@@ -257,6 +257,8 @@
       priority:Number(val('react-priority')),charges:Number(val('react-count')),
       effect:effect==='Cancel'?effect:{[effect]:Number(val('react-value'))}};
     if(![...drawer.querySelectorAll('input')].every(x=>x.reportValidity()))return;
+    if(listener.source.startsWith('poison')&&listener.target==='hero')throw new Error('中毒效果只能选择敌方目标。');
+    if((s.g.battle.reactions?.listeners||[]).filter(l=>!l.id.includes(':')).length>=16)throw new Error('已有 16 项自定响应，请先移除一项。');
     return act({type:'register_reaction',listener},'reactions');
   }
   const sheets=new Set(['menu','help','tips','rules','settings','saves','load','save','review','chronicle','codex','deck',

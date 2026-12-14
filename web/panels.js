@@ -43,7 +43,7 @@
         ({hero:'我方',all_foes:'敌军全体',troops:'援军',victory:'胜利',defeat:'败退',poison:'中毒',weak:'虚弱',vulnerable:'易伤',fire:'火攻',pierce:'穿透',thorns:'反刺'})[name]||name;
     }
     function reactionPanel(b,mode='damage_received'){
-      const foes=Object.fromEntries(b.foes.map((f,i)=>['foe:'+i,(i+1)+' · '+f.name]).filter(([,],i)=>b.foes[i].hp>0));
+      const foes=Object.fromEntries(b.foes.map((f,i)=>['foe:'+i,(i+1)+' · '+f.name]).filter((_,i)=>b.foes[i].hp>0));
       const sources={
         damage_dealt:{hero:'武将',fire:'火攻',poison:'中毒',pierce:'穿透',troops:'援军',thorns:'反刺',arrows_on_discard:'飞羽追袭',feishi:'飞矢'},
         damage_received:foes,status_applied:{weak:'虚弱',vulnerable:'易伤',poison:'中毒','poison:toxic_reversal':'七擒余毒'},power_gained:powers
@@ -57,7 +57,7 @@
         <label class="field">来源<select id="react-from">${options(sources[mode])}</select></label>
         <label class="field">目标<select id="react-to">${options(targets)}</select></label>
         <label class="field">效果<select id="react-effect">${options({Cancel:'取消',Reduce:'减少',Replace:'替换'})}</select></label>
-        ${number('数值（取消时忽略）','react-value',0,10000,1)}
+        ${number('数值（取消时忽略）','react-value',0,9999,1)}
         ${number('优先级','react-priority',-32768,32767,0)}
         ${number('次数','react-count',1,16,1)}
         ${btn('add-rule','登记响应','primary')}`;
@@ -189,7 +189,7 @@
           nav([['bonds','因缘','book'],['review','复盘','history',g.history==null],b&&['events','战斗记录','book']])];
         case 'events':return ['战斗记录',info('阵中军略',b.powers.map(u=>note(u.name+' ×'+u.stacks,u.description)))+
           (g.mode==='custom'?btn('reactions','自定响应','secondary'):'')+
-          info('本场 · 最近 120 条',b.events.slice(-120).reverse().map(a=>pair(a.seq+' · '+(eventLabel[a.kind]||'战况'),
+          info('本场 · 最近 80 条',b.events.slice(-80).reverse().map(a=>pair(a.seq+' · '+(eventLabel[a.kind]||'战况'),
             markName(a.source,b)+(a.target?' → '+markName(a.target,b):'')+' '+a.amount)))];
         case 'reactions':return ['自定战斗响应',reactionPanel(b,arg)];
         case 'objective':return ['战场目标',note('第 '+b.turn+' 回合',b.objective||'击败全部存活敌军。')+
