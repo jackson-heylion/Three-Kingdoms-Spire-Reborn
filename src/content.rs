@@ -108,6 +108,28 @@ pub struct CardSpec {
     pub ethereal: bool,
 }
 
+impl Effect {
+    pub fn requires_target(self) -> bool {
+        matches!(
+            self, Effect::Hit(_) | Effect::HitDraw(_, _) | Effect::HitTwice(_)
+                | Effect::Poison(_) | Effect::HitWeak(_, _) | Effect::HitVulnerable(_, _)
+                | Effect::MomentumStrike(_) | Effect::SchemeStrike(_) | Effect::ComboStrike(_)
+                | Effect::CommandStrike(_) | Effect::FuryStrike(_) | Effect::BloodPrice(_, _)
+                | Effect::Leech(_) | Effect::HitPoison(_, _) | Effect::Pierce(_)
+                | Effect::DiscardStrike(_) | Effect::XHit(_)
+        )
+    }
+}
+
+impl CardSpec {
+    /// For an X card, pass -1 to display the symbol or the current energy to pay it.
+    pub fn energy_cost(&self, enchantment: Option<&str>, available: i32) -> i32 {
+        if self.cost == -1 { available } else if enchantment == Some("迅捷") {
+            (self.cost - 1).max(0)
+        } else { self.cost }
+    }
+}
+
 pub fn card_spec(id: &str) -> Option<CardSpec> {
     let (name, description, cost, effect, exhaust) = match id {
         "strike" => ("突刺", "对一名敌军造成6点伤害", 1, Effect::Hit(6), false),

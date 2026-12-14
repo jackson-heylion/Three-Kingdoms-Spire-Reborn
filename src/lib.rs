@@ -1642,7 +1642,11 @@ impl Game {
     }
 
     pub fn act_name(&self) -> &'static str {
-        let act = self.floor.saturating_sub(1) / self.campaign_rows();
+        self.act_title(self.floor.saturating_sub(1) / self.campaign_rows())
+    }
+
+    /// The map cursor can already be looking into the next act.
+    pub fn act_title(&self, act: u8) -> &'static str {
         let branch = self.act_variant(act);
         if self.difficulty.is_some() {
             return match act {
@@ -3422,9 +3426,7 @@ impl Game {
         let spec = card_spec(&card.id).ok_or("未知卡牌")?;
         if matches!(spec.effect, Effect::Unplayable) { return Err("这张牌无法打出".into()); }
         // X cards spend all available energy. Swift never discounts an X cost.
-        let cost = if spec.cost == -1 { b.energy } else if card.enchantment.as_deref() == Some("迅捷") {
-            (spec.cost - 1).max(0)
-        } else { spec.cost };
+        let cost = spec.energy_cost(card.enchantment.as_deref(), b.energy);
         if b.energy < cost { return Err("军令不足".into()); }
         if self.has_expanded_history_rules()
             && let Effect::BloodPrice(loss, _) = spec.effect
@@ -3432,14 +3434,7 @@ impl Game {
         {
             return Err(format!("血价需要支付{loss}点体力并存活，当前体力不足"));
         }
-        let requires_target = matches!(
-            spec.effect, Effect::Hit(_) | Effect::HitDraw(_, _) | Effect::HitTwice(_)
-                | Effect::Poison(_) | Effect::HitWeak(_, _) | Effect::HitVulnerable(_, _)
-                | Effect::MomentumStrike(_) | Effect::SchemeStrike(_) | Effect::ComboStrike(_)
-                | Effect::CommandStrike(_) | Effect::FuryStrike(_) | Effect::BloodPrice(_, _)
-                | Effect::Leech(_) | Effect::HitPoison(_, _) | Effect::Pierce(_)
-                | Effect::DiscardStrike(_) | Effect::XHit(_)
-        );
+        let requires_target = spec.effect.requires_target();
         // A failed pile choice never spends energy or consumes a card.
         let chosen = match spec.effect {
             Effect::TutorAttack => Self::choose_pile_card(&b.draw, selection, true)?,

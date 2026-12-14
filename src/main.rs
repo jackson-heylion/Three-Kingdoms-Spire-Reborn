@@ -116,8 +116,7 @@ fn card_label(card: &Card) -> String {
         Some(spec) => format!("{} [费{}] {}{}{}{}",
             card.name(),
             if spec.cost == -1 { "X".to_string() }
-            else if card.enchantment.as_deref() == Some("迅捷") { (spec.cost - 1).max(0).to_string() }
-            else { spec.cost.to_string() },
+            else { spec.energy_cost(card.enchantment.as_deref(), -1).to_string() },
             if spec.retain { "[保留] " } else { "" },
             if spec.ethereal { "[虚无] " } else { "" },
             spec.description,
@@ -491,13 +490,8 @@ impl App {
                 }
             }
             "daily" => {
-                match args.get(1).copied() {
-                    Some(date) if date.len() == 10 && date.chars().enumerate()
-                        .all(|(i,c)| if i==4||i==7 { c=='-' } else { c.is_ascii_digit() }) => {
-                        let seed = date.bytes().fold(0xcbf29ce484222325_u64, |h,c|
-                            (h ^ u64::from(c)).wrapping_mul(0x100000001b3));
-                        let heroes = [Hero::GuanYu,Hero::ZhugeLiang,Hero::SunShangxiang,Hero::CaoCao,Hero::LuBu];
-                        let hero = heroes[(seed % heroes.len() as u64) as usize];
+                match args.get(1).copied().and_then(|date| three_kingdoms_spire_reborn::challenges::daily_challenge(date).map(|pair| (date, pair))) {
+                    Some((date, (hero, seed))) => {
                         self.start_run(Game::new_with_identity(hero,seed,3,RunMode::Daily,new_run_id()))
                             .map(|_| format!("每日挑战 {date}：{}，难度3，种子 {seed}",hero.name()))
                     }
