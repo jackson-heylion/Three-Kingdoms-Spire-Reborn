@@ -1,0 +1,120 @@
+name: Desktop campaign
+on:
+  push:
+    branches: [feat/desktop-campaign]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    if: github.ref == 'refs/heads/feat/desktop-campaign'
+    name: Native ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: linux-x64
+          - os: windows-2025
+            target: win32-x64
+          - os: macos-15-intel
+            target: darwin-x64
+          - os: macos-15
+            target: darwin-arm64
+    env:
+      PYTHONUTF8: "1"
+      TKS_TARGET: ${{ matrix.target }}
+      TKS_SCREENSHOT: desktop/out/${{ matrix.target }}/victory.png
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.1"
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Get the pinned build and test dependencies
+        run: npm ci --prefix desktop --no-audit --no-fund --ignore-scripts
+      - name: Check native architecture and application origin
+        shell: bash
+        run: |
+          node -e "require('node:assert/strict').equal(process.platform+'-'+process.arch,process.env.TKS_TARGET)"
+          node --test desktop/test/origin.cjs
+      - name: Verify and unpack the portable NSIS compiler
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'nsis.tar.gz'
+          $uri = 'https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis%402.0.4/nsis-bundle-3.13.tar.gz'
+          Invoke-WebRequest -Uri $uri -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne 'c18e9ad9684cf4c5bbd7b768cbf1b056d40771d7bd9ae1b513346452decf89d2') {
+            throw 'NSIS archive checksum mismatch'
+          }
+          tar -xzf $archive -C $env:RUNNER_TEMP nsis-bundle/windows
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS extraction failed' }
+          $nsis = Join-Path $env:RUNNER_TEMP 'nsis-bundle\windows'
+          if (!(Test-Path "$nsis\makensis.exe")) { throw 'Missing NSIS compiler' }
+          $nsis >> $env:GITHUB_PATH
+          "NSISDIR=$nsis" >> $env:GITHUB_ENV
+      - name: Package the local campaign (unsigned)
+        run: python scripts/build_desktop.py --target ${{ matrix.target }}
+      - name: Extract the Debian package and play the installed payload
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          dest="$RUNNER_TEMP/tks-linux"
+          dpkg-deb --extract desktop/out/linux-x64/*.deb "$dest"
+          node desktop/test/play.cjs "$dest/opt/sanguo-dengta/sanguo-dengta" --headless --full
+      - name: Mount the disk image read-only and play its application
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          volume="$RUNNER_TEMP/tks-mount"
+          mkdir "$volume"
+          hdiutil attach -nobrowse -readonly -mountpoint "$volume" desktop/out/"$TKS_TARGET"/*.dmg
+          trap 'hdiutil detach "$volume"' EXIT
+          ditto "$volume/三国登塔录.app" "$RUNNER_TEMP/三国登塔录.app"
+          node desktop/test/play.cjs "$RUNNER_TEMP/三国登塔录.app/Contents/MacOS/sanguo-dengta" --full
+      - name: Install for this runner user, play, then verify removal
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-Item 'desktop/out/win32-x64/*.exe'
+          $game = Join-Path $env:LOCALAPPDATA 'Programs\SanguoDengta'
+          if (Test-Path $game) { throw 'Expected a fresh runner' }
+          $setup = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Installer failed: $($setup.ExitCode)" }
+          $app = Join-Path $game 'sanguo-dengta.exe'
+          if (!(Test-Path $app)) { throw 'Application missing from the installation directory' }
+          $registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SanguoDengta'
+          if ((Get-ItemProperty $registry).DisplayName -ne '三国登塔录') { throw 'Missing uninstall registration' }
+          node desktop/test/play.cjs $app --full
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged campaign failed' }
+          $keep = Join-Path $game 'player.json'
+          'preserve me' | Set-Content $keep
+          $remove = Start-Process -FilePath "$game\Uninstall.exe" -ArgumentList '/S' -PassThru -Wait
+          if ($remove.ExitCode -ne 0 -or (Test-Path $app) -or (Test-Path $registry)) { throw 'Removal failed' }
+          if ((Get-Content $keep) -ne 'preserve me') { throw 'Uninstaller removed an unrelated file' }
+      - name: Upload the tested installer, checksum and result
+        uses: actions/upload-artifact@v4
+        with:
+          name: sanguo-dengta-${{ matrix.target }}
+          path: |
+            desktop/out/${{ matrix.target }}/*.deb
+            desktop/out/${{ matrix.target }}/*.dmg
+            desktop/out/${{ matrix.target }}/*.exe
+            desktop/out/${{ matrix.target }}/*.sha256
+            desktop/out/${{ matrix.target }}/victory.png
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
